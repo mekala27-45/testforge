@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>testforge live demo</title>
+<style>
+  :root{
+    --ink:#14202e; --muted:#5b6b7d; --card:#ffffff; --line:#e3e9f2;
+    --accent:#0e7490; --accent2:#7c3aed; --good:#15803d; --bad:#b91c1c;
+    --shadow:0 10px 30px rgba(20,32,46,.10);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#f4f7fb;line-height:1.55}
+  .hero{
+    background:linear-gradient(120deg,#083344,#0e7490 45%,#7c3aed);
+    background-size:200% 200%;animation:drift 14s ease infinite;
+    color:#fff;padding:3.2rem 1.25rem 4.6rem;position:relative;overflow:hidden;
+  }
+  @keyframes drift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+  .hero::before,.hero::after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.14);filter:blur(2px)}
+  .hero::before{width:280px;height:280px;right:-70px;top:-110px}
+  .hero::after{width:180px;height:180px;left:-50px;bottom:-90px}
+  .wrap{max-width:1020px;margin:0 auto;padding:0 1.25rem;position:relative}
+  .eyebrow{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);
+    padding:.2rem .7rem;border-radius:999px;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase}
+  h1{font-size:2.6rem;margin:.6rem 0 .4rem;line-height:1.1}
+  .hero p{max-width:640px;margin:0;font-size:1.08rem;color:#e6f4f8}
+  .badges{margin-top:1.1rem;display:flex;flex-wrap:wrap;gap:.5rem}
+  .badges span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);
+    padding:.25rem .7rem;border-radius:999px;font-size:.85rem}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1rem;margin-top:-3.2rem}
+  .stat{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:1.1rem 1.2rem;position:relative}
+  .stat b{display:block;font-size:1.9rem;line-height:1.1}
+  .stat span{color:var(--muted);font-size:.9rem}
+  .stat::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:4px;
+    background:linear-gradient(180deg,var(--accent),var(--accent2))}
+  section{margin:2.4rem 0}
+  h2{font-size:1.45rem;margin:0 0 .4rem}
+  .sub{color:var(--muted);margin:0 0 1.1rem;max-width:720px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:1.3rem}
+  .presets{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1.1rem}
+  button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid var(--line);
+    background:#fff;padding:.5rem 1.05rem;transition:transform .15s ease,background .15s ease,color .15s ease}
+  button:hover{transform:translateY(-1px)}
+  button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  button.active{background:linear-gradient(120deg,var(--accent),var(--accent2));color:#fff;border-color:transparent}
+  .filters{display:flex;flex-wrap:wrap;gap:.45rem;margin:1rem 0}
+  .filters button{padding:.32rem .8rem;font-size:.88rem}
+  .cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1rem}
+  .case{border:1px solid var(--line);border-radius:14px;padding:1rem;background:#fbfcfe;
+    transition:transform .15s ease,box-shadow .15s ease}
+  .case:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+  .case h3{margin:.35rem 0 .3rem;font-size:1rem}
+  .tag{display:inline-block;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+    padding:.15rem .55rem;border-radius:999px;background:#e0f2fe;color:#075985}
+  .tag.error{background:#fee2e2;color:#991b1b}
+  .tag.branch{background:#ede9fe;color:#5b21b6}
+  .tag.pairwise{background:#dcfce7;color:#166534}
+  .case code{display:block;background:#0f2233;color:#d7f0f7;border-radius:10px;padding:.65rem .8rem;
+    font-size:.82rem;white-space:pre-wrap;word-break:break-word;margin:.5rem 0}
+  .case p{margin:.3rem 0;color:var(--muted);font-size:.92rem}
+  .expected{font-weight:600}
+  .expected.ok{color:var(--good)} .expected.err{color:var(--bad)}
+  .bar-row{display:grid;grid-template-columns:170px 1fr 64px;gap:.8rem;align-items:center;margin:.65rem 0}
+  .bar{height:12px;background:#e8eef6;border-radius:999px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;border-radius:999px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .8s ease}
+  .note{border-left:4px solid var(--bad);background:#fef2f2;border-radius:10px;padding:.9rem 1.1rem}
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem;box-shadow:var(--shadow)}
+  .step b{color:var(--accent)}
+  footer{padding:2rem 0 3rem;color:var(--muted);text-align:center}
+  footer a{color:var(--accent);font-weight:600}
+  @media (max-width:560px){h1{font-size:2rem}.bar-row{grid-template-columns:110px 1fr 52px}}
+  @media (prefers-reduced-motion:reduce){
+    .hero{animation:none} button,.case,.bar i{transition:none}
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <span class="eyebrow">Test case generator</span>
+    <h1>testforge</h1>
+    <p>Reads a function spec and forges the test plan: boundary values, equivalence classes,
+       null and empty inputs, branch cases solved from the conditions, pairwise combinations,
+       a coverage account, and mutation hints, with skeletons for Rust, TypeScript, and Python.</p>
+    <div class="badges">
+      <span>Rust, zero crates</span><span>Branch solver</span><span>Pairwise covering</span>
+      <span>Mutation hints</span><span>Deterministic output</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="stats" id="stats" aria-live="polite"></div>
+
+  <section>
+    <h2>Try a spec</h2>
+    <p class="sub">Three sample specs from the built in demo. Switch presets, then filter the
+       generated cases by category. Numbers match the command line demo output.</p>
+    <div class="presets" id="presets" role="group" aria-label="Sample specs"></div>
+    <div class="card">
+      <div class="filters" id="filters" role="group" aria-label="Case categories"></div>
+      <div class="cases" id="cases"></div>
+      <p class="sub" id="case-note" style="margin-top:1rem"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Coverage account</h2>
+    <p class="sub">Coverage is named items with the case that covers each one, not a bare
+       percentage. Bars animate to the verified rate for the selected spec.</p>
+    <div class="card" id="coverage"></div>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step"><b>1. Validate</b><p>Every spec problem is listed at once. A broken spec is refused, never half read.</p></div>
+      <div class="step"><b>2. Boundaries</b><p>One step below, exactly at, just inside, and one step above every limit, plus null and empty.</p></div>
+      <div class="step"><b>3. Solve branches</b><p>Conditions become concrete inputs that take and avoid each branch. Dead branches are reported with the conflict.</p></div>
+      <div class="step"><b>4. Combine pairwise</b><p>Representative values meet in pairs through a greedy covering array, without the full cross product.</p></div>
+      <div class="step"><b>5. Kill mutants</b><p>Threshold cases sit exactly where flipped operators and shifted constants change the outcome.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Built by Ajay Mekala.
+    <a href="https://github.com/mekala27-45/testforge">github.com/mekala27-45/testforge</a>
+  </div>
+</footer>
+
+<script>
+const PRESETS = {
+  discount: {
+    label: "apply_discount",
+    stats: [["49","cases generated"],["51 of 51","coverage items"],["67 of 67","pairwise pairs"],["19 of 19","mutants killed"]],
+    bars: [["Coverage items",100],["Pairwise pairs",100],["Mutants killed",100],["Branches solved",100]],
+    note: "Showing a sample of the 49 cases. The full plan lists every case with its rationale and coverage items.",
+    cases: [
+      ["happy","nominal inputs","price=5000.0, percent=50, member=true, code=\"sample\", items=[50, 51, 52]","returns a value",1,"Every param in the middle of its allowed space."],
+      ["boundary","percent above maximum","percent=101","error: percent is above maximum 100",0,"One step over the maximum is where off by one guards fail."],
+      ["boundary","percent at maximum","percent=100","returns a value",1,"Exactly the maximum must be accepted."],
+      ["null","code null","code=null","returns a value",1,"Code is nullable, so null is a real input path."],
+      ["empty","items empty","items=[]","returns a value",1,"Empty collection is where reducers and index zero access break."],
+      ["branch","branch bulk order taken","items=[50..59] (10 items)","returns a value",1,"Inputs solved from items.length >= 10 so the bulk path runs."],
+      ["branch","branch promo code threshold","code=\"samp\" (4 chars)","returns a value",1,"Exactly on the threshold, where a flipped operator changes the outcome."],
+      ["error","error negative price taken","price=-1.0","error: ValueError",0,"Inputs solved from price < 0 so the declared error raises."],
+      ["pairwise","pairwise combination 1","price=0.0, percent=0, member=false, code=\"\", items=[]","returns a value",1,"Representative values combined so every pair of params meets in some case."]
+    ]
+  },
+  signup: {
+    label: "validate_signup",
+    stats: [["41","cases generated"],["42 of 42","coverage items"],["37 of 37","pairwise pairs"],["12 of 12","mutants killed"]],
+    bars: [["Coverage items",100],["Pairwise pairs",100],["Mutants killed",100],["Branches solved",100]],
+    note: "Showing a sample of the 41 cases, including enum, pattern, and minor account paths.",
+    cases: [
+      ["happy","nominal inputs","email=\"user@example.com\", age=67, tier=\"free\", referral=\"my-slug\"","returns a value",1,"Baseline every other case varies from."],
+      ["boundary","age below minimum","age=12","error: age is below minimum 13",0,"One step under the minimum age."],
+      ["equivalence","tier team","tier=\"team\"","returns a value",1,"Every declared enum value gets its own case."],
+      ["error","tier undeclared value","tier=\"__undeclared__\"","error: tier must be one of free, pro, team",0,"A value outside the declared set must be rejected."],
+      ["error","email breaking pattern","email=\"not-an-email\"","error: email breaks pattern email",0,"Pattern breaking input must be rejected cleanly."],
+      ["branch","branch minor account taken","age=13","returns a value",1,"Solved from age < 18 inside the valid range."],
+      ["null","referral null","referral=null","returns a value",1,"Nullable referral is a real path, not an error."],
+      ["pairwise","pairwise combination 1","email at minimum length, age=13, tier=\"pro\", referral=null","returns a value",1,"Pairs of representative values across all four params."]
+    ]
+  },
+  dead: {
+    label: "clamp_score (dead branch)",
+    stats: [["2","branches declared"],["1","branch unsatisfiable"],["0","invented cases"],["exact","conflict named"]],
+    bars: [["Coverage items",86],["Branches solved",50],["Mutants killed",100],["Pairwise pairs",100]],
+    note: "The impossible window branch (score > 80 and score < 20) has no valid input. testforge reports the conflict instead of inventing a case.",
+    cases: [
+      ["happy","nominal inputs","score=50","returns a value",1,"Baseline inside the range."],
+      ["boundary","score at maximum","score=100","returns a value",1,"Exactly the maximum must be accepted."],
+      ["branch","branch top band taken","score=90","returns a value",1,"Solved from score >= 90, exactly on the threshold."],
+      ["error","impossible window","score > 80 and score < 20","no valid input: no value satisfies score > 80 and score < 20",0,"A dead branch is a finding, not a missing case."]
+    ]
+  }
+};
+
+let current = "discount";
+let filter = "all";
+
+function renderStats() {
+  document.getElementById("stats").innerHTML = PRESETS[current].stats
+    .map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+}
+
+function renderPresets() {
+  document.getElementById("presets").innerHTML = Object.entries(PRESETS)
+    .map(([key, p]) => `<button data-preset="${key}" class="${key === current ? "active" : ""}">${p.label}</button>`).join("");
+  document.querySelectorAll("[data-preset]").forEach(btn => {
+    btn.addEventListener("click", () => { current = btn.dataset.preset; filter = "all"; render(); });
+  });
+}
+
+function renderFilters() {
+  const cats = ["all", ...new Set(PRESETS[current].cases.map(c => c[0]))];
+  document.getElementById("filters").innerHTML = cats
+    .map(c => `<button data-filter="${c}" class="${c === filter ? "active" : ""}">${c}</button>`).join("");
+  document.querySelectorAll("[data-filter]").forEach(btn => {
+    btn.addEventListener("click", () => { filter = btn.dataset.filter; renderCases(); renderFilters(); });
+  });
+}
+
+function renderCases() {
+  const shown = PRESETS[current].cases.filter(c => filter === "all" || c[0] === filter);
+  document.getElementById("cases").innerHTML = shown.map(([cat, name, inputs, expected, ok, why]) => `
+    <article class="case">
+      <span class="tag ${cat}">${cat}</span>
+      <h3>${name}</h3>
+      <code>${inputs}</code>
+      <p class="expected ${ok ? "ok" : "err"}">${expected}</p>
+      <p>${why}</p>
+    </article>`).join("");
+  document.getElementById("case-note").textContent = PRESETS[current].note;
+}
+
+function renderCoverage() {
+  document.getElementById("coverage").innerHTML = PRESETS[current].bars.map(([label, pct]) => `
+    <div class="bar-row"><span>${label}</span>
+      <div class="bar"><i data-w="${pct}"></i></div><b>${pct}%</b></div>`).join("")
+    + (current === "dead"
+      ? `<p class="note" style="margin-top:1rem">Uncovered on purpose: branch impossible window taken.
+         No valid input satisfies score &gt; 80 and score &lt; 20, so the item stays uncovered
+         and the conflict is named in the plan.</p>`
+      : "");
+  requestAnimationFrame(() => {
+    document.querySelectorAll(".bar i").forEach(el => { el.style.width = el.dataset.w + "%"; });
+  });
+}
+
+function render() { renderStats(); renderPresets(); renderFilters(); renderCases(); renderCoverage(); }
+render();
+</script>
+</body>
+</html>
