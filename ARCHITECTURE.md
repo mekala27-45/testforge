@@ -74,10 +74,10 @@ gap a reviewer needs to see.
 ### Dedupe by input signature, merge coverage
 
 A branch taken case often equals the nominal case. Emitting both
-inflates the plan and the skeleton. Cases deduplicate on inputs plus
-expected outcome kind, and coverage merges into the surviving case,
-so the plan is the smallest set that still covers every item it
-claims.
+inflates the plan and the skeleton. The generator compares the complete input
+vectors and merges coverage into the first matching case. It resolves
+the first declared error, then branch errors, then parameter violations.
+A missing field and an explicit null are different inputs.
 
 ### Pairwise over exhaustive
 

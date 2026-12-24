@@ -44,7 +44,8 @@ fn quoted(text: &str) -> String {
 
 fn rust_value(value: &Value) -> String {
     match value {
-        Value::Null | Value::Missing => "None".to_string(),
+        Value::Null => "None".to_string(),
+        Value::Missing => unreachable!("missing arguments are handled at the call site"),
         Value::Bool(b) => b.to_string(),
         Value::Int(i) => i.to_string(),
         Value::Float(f) => {
@@ -65,7 +66,8 @@ fn rust_value(value: &Value) -> String {
 
 fn ts_value(value: &Value) -> String {
     match value {
-        Value::Null | Value::Missing => "null".to_string(),
+        Value::Null => "null".to_string(),
+        Value::Missing => "undefined".to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Int(i) => i.to_string(),
         Value::Float(f) => crate::json::format_float(*f),
@@ -79,7 +81,8 @@ fn ts_value(value: &Value) -> String {
 
 fn py_value(value: &Value) -> String {
     match value {
-        Value::Null | Value::Missing => "None".to_string(),
+        Value::Null => "None".to_string(),
+        Value::Missing => unreachable!("missing arguments are handled at the call site"),
         Value::Bool(b) => if *b { "True" } else { "False" }.to_string(),
         Value::Int(i) => i.to_string(),
         Value::Float(f) => crate::json::format_float(*f),
@@ -99,6 +102,31 @@ fn call_args(case: &Case, render: fn(&Value) -> String) -> String {
         .join(", ")
 }
 
+fn omitted(case: &Case) -> Option<&str> {
+    case.inputs.iter().find_map(|(name, value)| {
+        matches!(value, Value::Missing).then_some(name.as_str())
+    })
+}
+
+// JavaScript can drop trailing arguments. Keep an undefined placeholder
+// for an interior gap so later values do not change position.
+fn ts_args(case: &Case) -> String {
+    let end = case.inputs.iter().rposition(|(_, v)| !matches!(v, Value::Missing))
+        .map_or(0, |i| i + 1);
+    case.inputs[..end].iter().map(|(_, v)| ts_value(v)).collect::<Vec<_>>().join(", ")
+}
+
+fn python_args(case: &Case) -> String {
+    if omitted(case).is_none() {
+        return call_args(case, py_value);
+    }
+    let fields = case.inputs.iter()
+        .filter(|(_, value)| !matches!(value, Value::Missing))
+        .map(|(name, value)| format!("{name:?}: {}", py_value(value)))
+        .collect::<Vec<_>>();
+    format!("**{{{}}}", fields.join(", "))
+}
+
 pub fn rust_skeleton(spec: &Spec, plan: &Plan) -> String {
     let mut out = String::new();
     out.push_str(&format!(
@@ -108,14 +136,23 @@ pub fn rust_skeleton(spec: &Spec, plan: &Plan) -> String {
     ));
     for case in &plan.cases {
         out.push_str(&format!(
-            "// {} [{}] {}\n// {}\n#[test]\nfn {}_{}() {{\n",
+            "// {} [{}] {}\n// {}\n#[test]\n{}fn {}_{}() {{\n",
             case.id,
             case.category,
             comment(&case.name),
             comment(&case.rationale),
+            if omitted(case).is_some() { "#[ignore = \"requires a request adapter\"]\n" } else { "" },
             slug(&case.name),
             case.id.replace('-', "_")
         ));
+        if let Some(name) = omitted(case) {
+            // A fixed-arity Rust function cannot be called with an absent
+            // argument. Leave an explicit adapter task instead of passing None.
+            out.push_str(&format!(
+                "    todo!(\"test omission of {name} at the request boundary\");\n}}\n\n"
+            ));
+            continue;
+        }
         match &case.expected {
             Expected::Returns => {
                 out.push_str(&format!(
@@ -168,7 +205,7 @@ pub fn typescript_skeleton(spec: &Spec, plan: &Plan) -> String {
                 out.push_str(&format!(
                     "    const result = {}({});\n    // TODO assert the exact {} value.\n    assert.ok(result !== undefined);\n",
                     spec.function,
-                    call_args(case, ts_value),
+                    ts_args(case),
                     comment(&spec.returns)
                 ));
                 for invariant in &spec.invariants {
@@ -179,7 +216,7 @@ pub fn typescript_skeleton(spec: &Spec, plan: &Plan) -> String {
                 out.push_str(&format!(
                     "    assert.throws(() => {}({}), (error: unknown) => error instanceof Error && (error.name === {} || error.message.includes({})));\n",
                     spec.function,
-                    call_args(case, ts_value),
+                    ts_args(case),
                     quoted(error),
                     quoted(error)
                 ));
@@ -226,7 +263,7 @@ pub fn python_skeleton(spec: &Spec, plan: &Plan) -> String {
                 out.push_str(&format!(
                     "        result = {}({})\n        # TODO assert the exact {} value.\n        self.assertIsNotNone(result)\n",
                     spec.function,
-                    call_args(case, py_value),
+                    python_args(case),
                     comment(&spec.returns)
                 ));
                 for invariant in &spec.invariants {
@@ -235,10 +272,11 @@ pub fn python_skeleton(spec: &Spec, plan: &Plan) -> String {
             }
             Expected::Error(error) => {
                 out.push_str(&format!(
-                    "        with self.assertRaises(Exception):  # {}\n            {}({})\n",
+                    "        with self.assertRaises({}):  # {}\n            {}({})\n",
+                    if omitted(case).is_some() { "TypeError" } else { "Exception" },
                     comment(error),
                     spec.function,
-                    call_args(case, py_value)
+                    python_args(case)
                 ));
             }
         }

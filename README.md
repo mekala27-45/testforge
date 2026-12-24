@@ -124,6 +124,24 @@ For example, a trailing `--lang` exits with code 2. Only omitting the
 option entirely selects all languages. Unknown options, extra positional
 arguments and reserved device filenames are refused before writing.
 
+### Omitted arguments and nulls
+
+For a required but nullable parameter `code`, an explicit null is
+represented by `"code": null` inside `inputs`. An omitted parameter is
+absent from `inputs` and listed in the case's `omitted` array. Consumers
+that previously assumed every argument was present should check for
+membership before reading the value.
+
+Python skeletons use keyword arguments for omission cases, so parameter
+names must match the implementation. TypeScript leaves off trailing
+arguments and uses `undefined` for a gap before another argument. An
+interior gap still counts toward JavaScript's `arguments.length`.
+Rust functions have fixed arity. Each omission case is an ignored test
+with a reminder to test the request adapter that accepts partial data.
+
+Run `cargo run --quiet --example demo_data` to export the three built-in
+plans and their coverage totals as one JSON array.
+
 ## Sample result
 
 The built in discount spec produces 49 cases covering 51 of 51

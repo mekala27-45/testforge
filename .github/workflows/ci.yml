@@ -17,6 +17,21 @@ jobs:
         run: cargo run -- eval
       - name: Demo smoke test
         run: cargo run -- demo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check sample exports and generated syntax
+        run: |
+          cargo run --quiet -- generate --spec examples/apply_discount.json --out "$RUNNER_TEMP/testforge"
+          python3 -m py_compile "$RUNNER_TEMP/testforge/test_apply_discount.py"
+          node -e "process.stdout.write(require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync(0, 'utf8')))" \
+            < "$RUNNER_TEMP/testforge/apply_discount.test.ts" > "$RUNNER_TEMP/discount.mjs"
+          node --check "$RUNNER_TEMP/discount.mjs"
+          cargo run --quiet --example demo_data > "$RUNNER_TEMP/plans.json"
+          python3 -m json.tool "$RUNNER_TEMP/plans.json" > /dev/null
+          echo TF_DEMO_BEGIN
+          cat "$RUNNER_TEMP/plans.json"
+          echo TF_DEMO_END
 
   windows:
     runs-on: windows-latest

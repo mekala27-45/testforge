@@ -2,7 +2,7 @@
 
 use crate::generate::Plan;
 use crate::json::{escape_html, Json};
-use crate::model::Spec;
+use crate::model::{Spec, Value};
 
 fn percent(rate: f64) -> String {
     format!("{:.1}%", rate * 100.0)
@@ -236,7 +236,18 @@ pub fn json_report(spec: &Spec, plan: &Plan) -> String {
                     Json::Obj(
                         case.inputs
                             .iter()
+                            .filter(|(_, value)| !matches!(value, Value::Missing))
                             .map(|(name, value)| (name.clone(), value.to_json()))
+                            .collect(),
+                    ),
+                ),
+                (
+                    "omitted".to_string(),
+                    Json::Arr(
+                        case.inputs
+                            .iter()
+                            .filter(|(_, value)| matches!(value, Value::Missing))
+                            .map(|(name, _)| Json::Str(name.clone()))
                             .collect(),
                     ),
                 ),
