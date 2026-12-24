@@ -1,0 +1,23 @@
+{
+  "function": "apply_discount",
+  "description": "Apply a percent discount to a price, with member and bulk adjustments.",
+  "params": [
+    {"name": "price", "type": "float", "min": 0, "max": 10000},
+    {"name": "percent", "type": "int", "min": 0, "max": 100},
+    {"name": "member", "type": "bool"},
+    {"name": "code", "type": "string", "min_length": 0, "max_length": 16, "pattern": "alphanumeric", "nullable": true},
+    {"name": "items", "type": "array", "element": "int", "min_length": 0, "max_length": 50}
+  ],
+  "returns": {"type": "float"},
+  "branches": [
+    {"name": "member discount", "when": "member == true"},
+    {"name": "bulk order", "when": "items.length >= 10"},
+    {"name": "promo code", "when": "code != null && code.length >= 4"},
+    {"name": "full discount", "when": "percent >= 100"}
+  ],
+  "errors": [
+    {"name": "negative price", "when": "price < 0", "error": "ValueError"},
+    {"name": "percent over range", "when": "percent > 100", "error": "ValueError"}
+  ],
+  "invariants": ["result >= 0", "result <= price"]
+}

@@ -1,0 +1,14 @@
+[package]
+name = "testforge"
+version = "0.1.0"
+edition = "2021"
+description = "Test case generator in Rust with boundary analysis, branch solving, pairwise coverage, mutation hints, and skeletons for Rust, TypeScript, and Python."
+license = "MIT"
+readme = "README.md"
+
+# No external crates on purpose: the JSON parser, condition solver, and
+# covering array builder are built on the standard library so builds
+# stay reproducible offline.
+
+[profile.release]
+opt-level = 3

@@ -1,2 +1,158 @@
 # testforge
-Test case generator in Rust with branch coverage planning, edge cases, property checks, and live demo
+
+Test case generator in Rust. It reads a function spec (parameters
+with types and constraints, branches, declared errors, invariants)
+and produces a test plan with concrete inputs: boundary values,
+equivalence classes, null and empty inputs, branch cases solved from
+the conditions themselves, pairwise combinations, a coverage account,
+mutation hints, and runnable skeletons for Rust, TypeScript, and
+Python.
+
+Live demo: https://mekala27-45.github.io/testforge/
+
+## Why this exists
+
+Hand written test lists cluster around the happy path and the cases
+the author already thought of. The cases that catch bugs live at
+boundaries (one step below the minimum, exactly at the maximum),
+in null and empty inputs, in branch combinations nobody combined,
+and on the exact threshold where a flipped comparison operator
+changes the outcome. testforge derives those cases from the spec
+mechanically, then states coverage as named items with the case that
+covers each one, so a reviewer can see what is missing instead of
+trusting a case count.
+
+## How generation works
+
+1. Spec validation collects every problem at once and refuses a
+   broken spec: unknown keys, duplicate params, min above max, enum
+   without values, unknown pattern, branch conditions naming unknown
+   params or comparing incompatible literals.
+2. Boundary value analysis per numeric param: below minimum, at
+   minimum, just inside, just below maximum, at maximum, above
+   maximum, plus zero and negative equivalence classes. Strings and
+   arrays get empty, minimum length, maximum length, one past
+   maximum, whitespace only, pattern breaking, single item, and
+   duplicate item cases.
+3. Null and missing for every param, with the expected outcome set
+   from nullability.
+4. Branch solving: conditions like `member == true &&
+   items.length >= 10` are parsed, converted to disjunctive normal
+   form, and solved into concrete inputs that take the branch and
+   inputs that avoid it. A branch no valid input can take is reported
+   as unsatisfiable with the conflicting constraints named, which
+   usually means a dead branch or a spec mistake.
+5. Threshold cases: one case per comparison with that param exactly
+   on the threshold. These kill flipped operators and shifted
+   constants, so mutation hints report killed or survived with the
+   case responsible.
+6. Pairwise combinations: representative values per param combined
+   with a greedy covering array so every pair of params meets in some
+   case, without the full cross product.
+7. Coverage accounting: every declared item (boundary, equivalence,
+   null, empty, branch taken and avoided, error raised, pairwise)
+   lists the cases covering it, or stands out as uncovered.
+
+Cases are deduplicated by input signature, with coverage merged, so
+the plan stays as small as the coverage allows. Output is
+deterministic: the same spec produces byte identical reports.
+
+## Spec format
+
+```json
+{
+  "function": "apply_discount",
+  "description": "Apply a percent discount to a price.",
+  "params": [
+    {"name": "price", "type": "float", "min": 0, "max": 10000},
+    {"name": "percent", "type": "int", "min": 0, "max": 100},
+    {"name": "member", "type": "bool"},
+    {"name": "code", "type": "string", "max_length": 16,
+     "pattern": "alphanumeric", "nullable": true},
+    {"name": "items", "type": "array", "element": "int", "max_length": 50}
+  ],
+  "returns": {"type": "float"},
+  "branches": [
+    {"name": "bulk order", "when": "items.length >= 10"}
+  ],
+  "errors": [
+    {"name": "negative price", "when": "price < 0", "error": "ValueError"}
+  ],
+  "invariants": ["result >= 0", "result <= price"]
+}
+```
+
+Types are int, float, string, bool, enum (with values), and array of
+a scalar element type. String patterns are digits, alpha,
+alphanumeric, slug, and email. Conditions support comparisons,
+`.length`, `&&`, `||`, `!`, parentheses, and null checks.
+
+## Usage
+
+```sh
+cargo run -- demo
+cargo run -- eval
+cargo run -- plan --spec examples/apply_discount.json
+cargo run -- plan --spec examples/validate_signup.json --format json
+cargo run -- generate --spec examples/apply_discount.json --out out
+cargo run -- generate --spec examples/validate_signup.json --out out --lang python
+```
+
+`generate` writes cases.json, coverage.md, coverage.html, and
+skeletons for the chosen language (Rust `#[test]` functions,
+TypeScript node:test suites, Python unittest classes). Skeleton
+assertions for returning cases are marked placeholders, since the
+exact result value belongs to the real implementation. Error cases
+assert the failure, and invariants ride along as property checks on
+every returning case.
+
+Exit codes: 0 success, 1 evaluation failure, 2 refused spec or bad
+usage.
+
+## Sample result
+
+The built in discount spec produces 49 cases covering 51 of 51
+coverage items, 67 of 67 pairwise pairs, and 19 of 19 mutants
+killed. The signup spec produces 41 cases covering 42 of 42 items
+with 12 of 12 mutants killed. A third sample with an impossible
+branch window shows the unsatisfiable report instead of an invented
+case.
+
+## Evaluation
+
+`cargo run -- eval` runs 13 labeled gates: exact boundary sets,
+branch inputs re-evaluated against their conditions, null and empty
+classes, pairwise completeness, coverage completeness, mutant kill
+rate, enum and pattern rejection, dead branch detection, refusal of
+a broken spec with every problem listed, skeleton completeness in
+three languages, determinism, and expectation consistency. Property
+tests run the generator over 40 seeded random specs and check the
+same invariants on each.
+
+## Architecture
+
+See ARCHITECTURE.md for design decisions and tradeoffs. In short:
+zero external crates, a hand written JSON parser, a condition solver
+built on disjunctive normal form with per parameter constraint
+collection, and a greedy pairwise covering array.
+
+## Limits
+
+- One function per spec. Object parameters and nested structures are
+  out of scope; flatten them into scalar params.
+- Conditions compare a param (or its length) against a literal.
+  Param against param comparisons are refused.
+- Expected results state returns or error, not exact values. The
+  skeleton placeholders are where the real assertions go.
+- Pairwise representative values are capped, so very wide enums are
+  sampled, not exhausted.
+- The solver caps disjunctive normal form at 32 terms; a condition
+  past that is reported unsatisfiable rather than searched forever.
+
+## Roadmap
+
+- Param against param comparisons in branch conditions.
+- Three way combinations for small param counts.
+- Reading specs from function signatures in Rust, TypeScript, and
+  Python source.
+- Shrinking a failing case against a live implementation.
