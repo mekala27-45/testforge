@@ -304,6 +304,7 @@ function selectButton(group, selected) {
 function caseCard(row) {
   const card = element("article", undefined, "case");
   card.id = row.id;
+  card.setAttribute("aria-label", plan.summary.name + " · " + row.id + " · " + row.name);
   card.tabIndex = -1;
   const inputs = plan.summary.params.map(name => {
     const value = Object.hasOwn(row.inputs, name) ? JSON.stringify(row.inputs[name]) : "(missing)";
@@ -373,7 +374,11 @@ function renderCoverage() {
     rule.append(element("strong", branch.kind + " · " + branch.name),
       element("code", branch.condition), actions);
     for (const [label, id] of [["Taken", branch.taken_case], ["Avoided", branch.avoided_case]]) {
-      if (id) actions.append(button(label + " · " + id, () => jumpToCase(id)));
+      if (id) {
+        const jump = button(label + " · " + id, () => jumpToCase(id));
+        jump.setAttribute("aria-label", jump.textContent + " · " + branch.name);
+        actions.append(jump);
+      }
     }
     if (branch.note) rule.append(element("p", branch.note, "note"));
     coverage.append(rule);
