@@ -44,7 +44,7 @@ fn options<'a>(args: &'a [String], allowed: &[&str]) -> Result<BTreeMap<&'a str,
 }
 
 fn load_spec(path: &str) -> Result<testforge::model::Spec, ExitCode> {
-    let text = match fs::read_to_string(path) {
+    let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) => {
             eprintln!("cannot read {}: {}", path, error);
