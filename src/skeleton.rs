@@ -127,38 +127,59 @@ fn python_args(case: &Case) -> String {
     format!("**{{{}}}", fields.join(", "))
 }
 
+// A typed Rust function accepts T for required values and Option<T> for
+// nullable ones. Missing fields and nulls sent to a plain T belong at
+// the request boundary, before the typed function can be called.
+fn rust_args(spec: &Spec, case: &Case) -> Result<String, String> {
+    let mut args = Vec::with_capacity(case.inputs.len());
+    for (name, value) in &case.inputs {
+        let nullable = spec.param(name).is_some_and(|param| param.nullable);
+        let arg = match value {
+            Value::Missing => return Err(format!("omission of {name}")),
+            Value::Null if !nullable => return Err(format!("invalid null for {name}")),
+            Value::Null => "None".to_string(),
+            _ if nullable => format!("Some({})", rust_value(value)),
+            _ => rust_value(value),
+        };
+        args.push(arg);
+    }
+    Ok(args.join(", "))
+}
+
 pub fn rust_skeleton(spec: &Spec, plan: &Plan) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "// Test skeletons for {}.\n// {} cases across happy, boundary, equivalence, null, empty, branch, error, and pairwise groups.\n// Fill in the marked assertions with the real expected values.\n\n",
+        "// Test skeletons for {}.\n// {} cases across happy, boundary, equivalence, null, empty, branch, error, and pairwise groups.\n// Use Option<T> for nullable parameters. Ignored cases require a request adapter.\n// Fill in the marked assertions with the real expected values.\n\n",
         spec.function,
         plan.cases.len()
     ));
     for case in &plan.cases {
+        let args = rust_args(spec, case);
         out.push_str(&format!(
             "// {} [{}] {}\n// {}\n#[test]\n{}fn {}_{}() {{\n",
             case.id,
             case.category,
             comment(&case.name),
             comment(&case.rationale),
-            if omitted(case).is_some() { "#[ignore = \"requires a request adapter\"]\n" } else { "" },
+            if args.is_err() { "#[ignore = \"requires a request adapter\"]\n" } else { "" },
             slug(&case.name),
             case.id.replace('-', "_")
         ));
-        if let Some(name) = omitted(case) {
-            // A fixed-arity Rust function cannot be called with an absent
-            // argument. Leave an explicit adapter task instead of passing None.
-            out.push_str(&format!(
-                "    todo!(\"test omission of {name} at the request boundary\");\n}}\n\n"
-            ));
-            continue;
-        }
+        let args = match args {
+            Ok(args) => args,
+            Err(reason) => {
+                out.push_str(&format!(
+                    "    todo!(\"test {reason} at the request boundary\");\n}}\n\n"
+                ));
+                continue;
+            }
+        };
         match &case.expected {
             Expected::Returns => {
                 out.push_str(&format!(
                     "    let result = {}({});\n    // TODO assert the exact {} value.\n    let _ = result;\n",
                     spec.function,
-                    call_args(case, rust_value),
+                    args,
                     comment(&spec.returns)
                 ));
                 for invariant in &spec.invariants {
@@ -172,7 +193,7 @@ pub fn rust_skeleton(spec: &Spec, plan: &Plan) -> String {
                 out.push_str(&format!(
                     "    let result = std::panic::catch_unwind(|| {}({}));\n    assert!(result.is_err(), \"expected error: {{}}\", {:?});\n",
                     spec.function,
-                    call_args(case, rust_value),
+                    args,
                     error
                 ));
             }

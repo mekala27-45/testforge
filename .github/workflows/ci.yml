@@ -23,6 +23,10 @@ jobs:
       - name: Check sample exports and generated syntax
         run: |
           cargo run --quiet -- generate --spec examples/apply_discount.json --out "$RUNNER_TEMP/testforge"
+          TESTFORGE_DISCOUNT_TESTS="$RUNNER_TEMP/testforge/apply_discount_tests.rs" \
+            rustc --edition 2021 --test tests/fixtures/discount.rs -o "$RUNNER_TEMP/discount-tests"
+          "$RUNNER_TEMP/discount-tests" | tee "$RUNNER_TEMP/discount-tests.log"
+          grep -F '40 passed; 0 failed; 9 ignored;' "$RUNNER_TEMP/discount-tests.log"
           python3 -m py_compile "$RUNNER_TEMP/testforge/test_apply_discount.py"
           node -e "process.stdout.write(require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync(0, 'utf8')))" \
             < "$RUNNER_TEMP/testforge/apply_discount.test.ts" > "$RUNNER_TEMP/discount.mjs"

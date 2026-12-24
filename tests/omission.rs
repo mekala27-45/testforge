@@ -58,7 +58,11 @@ fn omissions_preserve_other_positions_and_never_reuse_the_null_call() {
 
     let rust = rust_skeleton(&spec, &plan);
     assert_eq!(rust.matches("choose(true, None, true)").count(), 1);
-    assert_eq!(rust.matches("#[ignore").count(), 3);
+    assert!(rust.contains("choose(true, Some(true), true)"));
+    assert!(!rust.contains("choose(None,"));
+    assert!(rust.contains("test invalid null for a at the request boundary"));
+    assert!(rust.contains("test invalid null for c at the request boundary"));
+    assert_eq!(rust.matches("#[ignore").count(), 5);
     assert!(rust.contains("test omission of b at the request boundary"));
 }
 
