@@ -113,9 +113,8 @@ An I/O failure during writing can still leave a partial export.
 skeletons for the chosen language (Rust `#[test]` functions,
 TypeScript node:test suites, Python unittest classes). Skeleton
 assertions for returning cases are marked placeholders, since the
-exact result value belongs to the real implementation. Error cases
-assert the failure, and invariants ride along as property checks on
-every returning case.
+exact result value belongs to the real implementation. The skeletons include error assertions and
+list the invariants as comments for each returning case.
 
 Exit codes: 0 success, 1 evaluation failure, 2 refused spec or bad
 usage.
@@ -142,8 +141,16 @@ Python skeletons use keyword arguments for omission cases, so parameter
 names must match the implementation. TypeScript leaves off trailing
 arguments and uses `undefined` for a gap before another argument. An
 interior gap still counts toward JavaScript's `arguments.length`.
-Rust functions have fixed arity. Each omission case is an ignored test
-with a reminder to test the request adapter that accepts partial data.
+Rust uses `Option<T>` for nullable parameters. A concrete promo code
+becomes `Some("sample")` and an explicit null becomes `None`. A typed
+function cannot accept an omitted argument or a null for a plain `T`.
+Those cases are marked `#[ignore]` with a reminder to check them at the
+request boundary. They still appear in the exported plan.
+
+CI compiles and runs the generated Rust discount suite against
+[`tests/fixtures/discount.rs`](tests/fixtures/discount.rs). The fixture
+checks input validation. Add your own return-value assertions and adapt
+the error checks if your function returns `Result` instead of panicking.
 
 Run `cargo run --quiet --example demo_data` to export the three built-in
 plans and their coverage totals as one JSON array. After a change to
