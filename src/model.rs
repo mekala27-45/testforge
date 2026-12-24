@@ -228,7 +228,7 @@ impl Param {
                     format!("{}{}", &local[..len - domain.len()], domain)
                 } else if len >= 5 {
                     let local = "u".repeat(len - 4);
-                    format!("{}@x.io", local)
+                    format!("{}@x.y", local)
                 } else {
                     "a@b.c".chars().take(len).collect()
                 }
@@ -236,9 +236,12 @@ impl Param {
             Some("slug") => {
                 let base = "my-slug";
                 if len <= base.len() {
-                    base.chars().take(len).collect::<String>()
-                        .trim_end_matches('-')
-                        .to_string()
+                    let mut value = base[..len].to_owned();
+                    if value.ends_with('-') {
+                        value.pop();
+                        value.push('x');
+                    }
+                    value
                 } else {
                     let mut s = base.to_string();
                     while s.len() < len {

@@ -123,16 +123,31 @@ impl<'a> Builder<'a> {
         name: String,
         category: &str,
         inputs: Vec<(String, Value)>,
-        expected: Expected,
         rationale: String,
-        covers: Vec<String>,
+        mut covers: Vec<String>,
     ) {
-        let signature = case_signature(&inputs, &expected);
-        if let Some(existing) = self
-            .cases
-            .iter_mut()
-            .find(|c| case_signature(&c.inputs, &c.expected) == signature)
-        {
+        // An input has one outcome regardless of which generator found it.
+        // Resolve declared conditions before generic parameter violations.
+        let declared = self.spec.errors.iter()
+            .find(|rule| evaluate(&rule.when, &inputs) == Some(true));
+        let expected = match declared {
+            Some(rule) => {
+                let item = format!("error:{}:taken", rule.name);
+                covers.retain(|id| !id.starts_with("error:"));
+                covers.push(item);
+                Expected::Error(rule.error.as_ref().unwrap_or(&rule.name).clone())
+            }
+            None => self.expected_for(&inputs),
+        };
+        let category = match category {
+            "happy" if expected.is_error() => {
+                covers.retain(|id| id != "happy:nominal");
+                "error"
+            }
+            "equivalence" if expected.is_error() => "error",
+            _ => category,
+        };
+        if let Some(existing) = self.cases.iter_mut().find(|c| c.inputs == inputs) {
             for cover in covers {
                 if !existing.covers.contains(&cover) {
                     existing.covers.push(cover);
@@ -160,6 +175,13 @@ impl<'a> Builder<'a> {
     }
 
     fn expected_for(&self, inputs: &[(String, Value)]) -> Expected {
+        for branch in &self.spec.branches {
+            if let Some(error) = &branch.error {
+                if evaluate(&branch.when, inputs) == Some(true) {
+                    return Expected::Error(error.clone());
+                }
+            }
+        }
         for param in &self.spec.params {
             if let Some((_, value)) = inputs.iter().find(|(name, _)| name == &param.name) {
                 if let Some(problem) = param.violation(value) {
@@ -169,18 +191,6 @@ impl<'a> Builder<'a> {
         }
         Expected::Returns
     }
-}
-
-fn case_signature(inputs: &[(String, Value)], expected: &Expected) -> String {
-    let parts: Vec<String> = inputs
-        .iter()
-        .map(|(name, value)| format!("{}={}", name, value.signature()))
-        .collect();
-    format!(
-        "{}|{}",
-        parts.join(";"),
-        if expected.is_error() { "error" } else { "ok" }
-    )
 }
 
 pub fn generate(spec: &Spec) -> Plan {
@@ -202,7 +212,6 @@ pub fn generate(spec: &Spec) -> Plan {
         "nominal inputs".to_string(),
         "happy",
         nominal,
-        Expected::Returns,
         "Every param in the middle of its allowed space. The baseline other cases vary from."
             .to_string(),
         happy_covers,
@@ -413,12 +422,10 @@ fn declare_items(builder: &mut Builder) {
 fn param_cases(builder: &mut Builder, param: &Param) {
     // Null and missing apply to every param.
     let inputs = builder.variant(param, Value::Null);
-    let expected = builder.expected_for(&inputs);
     builder.add(
         format!("{} null", param.name),
         "null",
         inputs,
-        expected,
         if param.nullable {
             format!("{} is nullable, so null is a real input path.", param.name)
         } else {
@@ -431,7 +438,6 @@ fn param_cases(builder: &mut Builder, param: &Param) {
         format!("{} missing", param.name),
         "null",
         inputs,
-        Expected::Error(format!("{} is missing", param.name)),
         format!("Callers forget arguments. {} omitted must fail loudly.", param.name),
         vec![format!("missing:{}", param.name)],
     );
@@ -447,7 +453,6 @@ fn param_cases(builder: &mut Builder, param: &Param) {
                     format!("{} {}", param.name, value),
                     "equivalence",
                     inputs,
-                    Expected::Returns,
                     format!("Both sides of {} get exercised.", param.name),
                     vec![format!("equivalence:{}:{}", param.name, value)],
                 );
@@ -460,18 +465,15 @@ fn param_cases(builder: &mut Builder, param: &Param) {
                     format!("{} {}", param.name, value),
                     "equivalence",
                     inputs,
-                    Expected::Returns,
                     format!("Declared value {} of {}.", value, param.name),
                     vec![format!("equivalence:{}:{}", param.name, value)],
                 );
             }
             let inputs = builder.variant(param, Value::Str("__undeclared__".to_string()));
-            let expected = builder.expected_for(&inputs);
             builder.add(
                 format!("{} undeclared value", param.name),
                 "error",
                 inputs,
-                expected,
                 format!("A value outside the declared set for {} must be rejected.", param.name),
                 vec![format!("equivalence:{}:invalid", param.name)],
             );
@@ -543,18 +545,15 @@ fn numeric_cases(builder: &mut Builder, param: &Param) {
 
     for (value, name, cover, rationale) in points {
         let inputs = builder.variant(param, number_value(param, value));
-        let expected = builder.expected_for(&inputs);
         let category = if cover.starts_with("boundary")
             || name.contains("just above")
             || name.contains("just below")
         {
             "boundary"
-        } else if expected.is_error() {
-            "error"
         } else {
             "equivalence"
         };
-        builder.add(name, category, inputs, expected, rationale, vec![cover]);
+        builder.add(name, category, inputs, rationale, vec![cover]);
     }
 }
 
@@ -621,17 +620,14 @@ fn string_cases(builder: &mut Builder, param: &Param) {
 
     for (value, name, cover, rationale) in points {
         let inputs = builder.variant(param, Value::Str(value));
-        let expected = builder.expected_for(&inputs);
         let category = if cover.starts_with("boundary") {
             "boundary"
         } else if cover.starts_with("empty") {
             "empty"
-        } else if expected.is_error() {
-            "error"
         } else {
             "equivalence"
         };
-        builder.add(name, category, inputs, expected, rationale, vec![cover]);
+        builder.add(name, category, inputs, rationale, vec![cover]);
     }
 }
 
@@ -687,17 +683,14 @@ fn array_cases(builder: &mut Builder, param: &Param) {
 
     for (value, name, cover, rationale) in points {
         let inputs = builder.variant(param, value);
-        let expected = builder.expected_for(&inputs);
         let category = if cover.starts_with("boundary") {
             "boundary"
         } else if cover.starts_with("empty") {
             "empty"
-        } else if expected.is_error() {
-            "error"
         } else {
             "equivalence"
         };
-        builder.add(name, category, inputs, expected, rationale, vec![cover]);
+        builder.add(name, category, inputs, rationale, vec![cover]);
     }
 }
 
@@ -705,15 +698,10 @@ fn branch_cases(builder: &mut Builder, branch: &Branch, kind: &str) -> BranchSta
     let mut note = String::new();
     match solve(builder.spec, &branch.when, true) {
         SolveResult::Solved(inputs) => {
-            let expected = match &branch.error {
-                Some(error) => Expected::Error(error.clone()),
-                None => builder.expected_for(&inputs),
-            };
             builder.add(
                 format!("{} {} taken", kind, branch.name),
                 kind,
                 inputs,
-                expected,
                 format!(
                     "Inputs solved from the condition {} so the {} path runs.",
                     branch.when_text, branch.name
@@ -728,12 +716,10 @@ fn branch_cases(builder: &mut Builder, branch: &Branch, kind: &str) -> BranchSta
     if kind == "branch" {
         match solve(builder.spec, &branch.when, false) {
             SolveResult::Solved(inputs) => {
-                let expected = builder.expected_for(&inputs);
                 builder.add(
                     format!("branch {} avoided", branch.name),
                     "branch",
                     inputs,
-                    expected,
                     format!(
                         "Inputs solved against the condition {} so the {} path stays off.",
                         branch.when_text, branch.name
@@ -779,10 +765,6 @@ fn branch_cases(builder: &mut Builder, branch: &Branch, kind: &str) -> BranchSta
                 slot.1 = value;
             }
             let taken = evaluate(&branch.when, &inputs) == Some(true);
-            let expected = match (&branch.error, taken) {
-                (Some(error), true) => Expected::Error(error.clone()),
-                _ => builder.expected_for(&inputs),
-            };
             let covers = if taken {
                 vec![format!("{}:{}:taken", kind, branch.name)]
             } else if kind == "branch" {
@@ -794,7 +776,6 @@ fn branch_cases(builder: &mut Builder, branch: &Branch, kind: &str) -> BranchSta
                 format!("{} {} threshold {}", kind, branch.name, cmp.text()),
                 kind,
                 inputs,
-                expected,
                 format!(
                     "{} sits exactly on the threshold, where a flipped operator or shifted constant changes the outcome.",
                     cmp.param
@@ -928,7 +909,6 @@ fn pairwise_cases(builder: &mut Builder) -> (usize, usize) {
             .enumerate()
             .map(|(i, param)| (param.name.clone(), reps[i][row[i]].clone()))
             .collect();
-        let expected = builder.expected_for(&inputs);
         let covers = if index + 1 == rows.len() && uncovered.is_empty() {
             vec!["pairwise:pairs".to_string()]
         } else {
@@ -938,7 +918,6 @@ fn pairwise_cases(builder: &mut Builder) -> (usize, usize) {
             format!("pairwise combination {}", index + 1),
             "pairwise",
             inputs,
-            expected,
             "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.".to_string(),
             covers,
         );

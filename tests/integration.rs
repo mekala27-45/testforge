@@ -137,3 +137,73 @@ fn example_files_parse() {
         assert!(!plan.cases.is_empty());
     }
 }
+
+#[test]
+fn declared_errors_override_nominal_and_invalid_boundary_outcomes() {
+    use testforge::generate::Expected;
+    let spec = parse_spec(r#"{
+        "function":"check_flag","params":[{"name":"flag","type":"bool"}],
+        "errors":[
+            {"name":"blocked","when":"flag == true","error":"Blocked"},
+            {"name":"shadowed","when":"flag == true","error":"Later"}
+        ]
+    }"#).unwrap();
+    let plan = generate(&spec);
+    let nominal: Vec<_> = plan.cases.iter()
+        .filter(|c| c.inputs == spec.nominal_inputs())
+        .collect();
+    assert_eq!(nominal.len(), 1);
+    assert_eq!(nominal[0].expected, Expected::Error("Blocked".into()));
+    assert!(!nominal[0].covers.iter().any(|id| id == "happy:nominal"));
+    assert!(plan.branches.iter().find(|b| b.name == "shadowed").unwrap().taken_case.is_none());
+    assert!(plan.cases.iter().any(|c| c.expected == Expected::Returns));
+
+    let discount = parse_spec(DISCOUNT_SPEC).unwrap();
+    let plan = generate(&discount);
+    let low = plan.cases.iter()
+        .find(|c| c.covers.iter().any(|id| id == "boundary:price:below-min"))
+        .unwrap();
+    assert_eq!(low.expected, Expected::Error("ValueError".into()));
+    assert!(low.covers.iter().any(|id| id == "error:negative price:taken"));
+    for (i, case) in plan.cases.iter().enumerate() {
+        assert!(plan.cases[..i].iter().all(|before| before.inputs != case.inputs));
+    }
+}
+
+#[test]
+fn pattern_examples_have_the_requested_length() {
+    let spec = parse_spec(r#"{"function":"check","params":[
+        {"name":"address","type":"string","pattern":"email","min_length":6,"max_length":6},
+        {"name":"slug","type":"string","pattern":"slug","min_length":3,"max_length":3}
+    ]}"#).unwrap();
+    for param in &spec.params {
+        assert!(param.violation(&param.nominal()).is_none());
+        for len in 1..=24 {
+            assert_eq!(param.string_of_length(len).len(), len);
+        }
+    }
+}
+
+#[test]
+fn multiline_metadata_cannot_escape_skeleton_comments_or_strings() {
+    let spec = parse_spec(r#"{
+        "function":"check","params":[{"name":"flag","type":"bool"}],
+        "returns":"bool\r\nNEXT_RETURN",
+        "errors":[{"name":"no","when":"flag == false","error":"Bad {why} \"value\"\\\nNEXT_ERROR"}],
+        "invariants":["valid\r\nNEXT_INVARIANT","continued\u2028NEXT_UNICODE"]
+    }"#).unwrap();
+    let mut plan = generate(&spec);
+    plan.cases[0].name = "case \"quoted\"\nNEXT_NAME".into();
+    plan.cases[0].rationale = "one\rNEXT_REASON".into();
+    let rust = rust_skeleton(&spec, &plan);
+    let ts = typescript_skeleton(&spec, &plan);
+    let py = python_skeleton(&spec, &plan);
+    for source in [&rust, &ts, &py] {
+        assert!(source.contains("NEXT_INVARIANT"));
+        assert!(source.contains("NEXT_ERROR"));
+        assert!(!source.contains(['\r', '\u{2028}', '\u{2029}']));
+        assert!(!source.lines().any(|s| s.trim_start().starts_with("NEXT_")));
+    }
+    assert!(rust.contains(r#""expected error: {}", "Bad {why}"#));
+    assert!(ts.contains(r#"it("case \"quoted\"\nNEXT_NAME","#));
+}

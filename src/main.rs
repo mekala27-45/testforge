@@ -1,3 +1,6 @@
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::Path;
 use std::process::ExitCode;
 use testforge::eval::{eval_passed, run_eval};
 use testforge::generate::generate;
@@ -164,13 +167,36 @@ fn generate_command(args: &[String]) -> ExitCode {
             python_skeleton(&spec, &plan),
         ));
     }
+    let root = Path::new(&out_dir);
+    // Check the whole set first so a collision at the last destination
+    // doesn't leave a partial export. Include dangling symbolic links.
+    for (name, _) in &files {
+        let path = root.join(name);
+        match path.symlink_metadata() {
+            Ok(_) => {
+                eprintln!("refusing to overwrite {}", path.display());
+                return ExitCode::from(2);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                eprintln!("cannot check {}: {}", path.display(), e);
+                return ExitCode::from(2);
+            }
+        }
+    }
     for (name, content) in &files {
-        let path = format!("{}/{}", out_dir.trim_end_matches('/'), name);
-        if let Err(error) = std::fs::write(&path, content) {
-            eprintln!("cannot write {}: {}", path, error);
+        let path = root.join(name);
+        // Enforce exclusivity again at open time, including after a race.
+        let result = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .and_then(|mut file| file.write_all(content.as_bytes()));
+        if let Err(error) = result {
+            eprintln!("cannot write {}: {}", path.display(), error);
             return ExitCode::from(2);
         }
-        println!("wrote {}", path);
+        println!("wrote {}", path.display());
     }
     for line in summary_lines(&spec, &plan) {
         println!("{}", line);
