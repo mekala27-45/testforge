@@ -45,9 +45,6 @@ jobs:
         run: |
           cargo run --quiet --example demo_data -- --three-way > "$RUNNER_TEMP/triples.json"
           python3 -m json.tool "$RUNNER_TEMP/triples.json" > /dev/null
-          echo TF_DEMO_BEGIN
-          cat "$RUNNER_TEMP/triples.json"
-          echo TF_DEMO_END
 
   windows:
     runs-on: windows-latest
@@ -56,5 +53,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Check report paths on Windows
+      - name: Check CLI paths and three-way planning on Windows
         run: cargo test --test cli_paths --test three_way

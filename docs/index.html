@@ -49,6 +49,18 @@
   button:hover{transform:translateY(-1px)}
   button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   button.active{background:linear-gradient(120deg,var(--accent),var(--accent2));color:#fff;border-color:transparent}
+  .strategy{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1rem}
+  .strategy p{margin:0}
+  .modes{display:inline-flex;gap:.2rem;padding:.23rem;border:1px solid var(--line);
+    border-radius:.85rem;background:#f4f7fb}
+  .modes button{background:transparent;border:0;border-radius:.65rem;padding:.42rem .85rem;
+    color:#35506b;font-size:.94rem;font-weight:650;white-space:nowrap}
+  .modes button.active{background:#164560;color:white}
+  #comparison{font-size:.95rem;color:#164560;flex:1 1 300px;font-variant-numeric:tabular-nums}
+  #comparison:empty{display:none}
+  #comparison strong{color:#5b21b6}
+  #mode-help{font-size:.9rem;color:var(--muted);margin:.65rem 0 0}
+  .tag.three-way{background:#ccfbf1;color:#115e59}
   .filters{display:flex;flex-wrap:wrap;gap:.45rem;margin:1rem 0}
   .filters button{padding:.32rem .8rem;font-size:.88rem}
   .cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,265px),1fr));gap:1rem}
@@ -106,7 +118,7 @@
     <p>Explore the tests generated from three function specs. Inspect the inputs,
        check which cases reach a branch and see which conditions cannot be met.</p>
     <div class="badges">
-      <span>Rust · Zero dependencies</span><span>Branch solver</span><span>Pairwise coverage</span>
+      <span>Rust · Zero dependencies</span><span>Branch solver</span><span>Pairwise and three-way coverage</span>
       <span>Mutation hints</span><span>Deterministic output</span>
     </div>
   </div>
@@ -117,14 +129,21 @@
 
   <section>
     <h2>Explore a test plan</h2>
-    <p class="sub">These snapshots come from the Rust generator. Choose a sample, then
-       filter by category to compare the inputs and expected outcomes.</p>
+    <p class="sub">Choose a function and compare the test plans produced by the Rust generator.</p>
     <div class="selector">
       <div class="presets" id="presets" role="group" aria-label="Sample specs"></div>
       <a id="download">Download plan JSON</a>
       <a href="#coverage-heading">View coverage ↓</a>
     </div>
     <div class="card">
+      <div class="strategy">
+        <div class="modes" id="modes" role="group" aria-label="Combination coverage">
+          <button id="pairwise" type="button" aria-pressed="true">Pairwise</button>
+          <button id="three-way" type="button" aria-pressed="false" aria-describedby="mode-help">Three-way</button>
+        </div>
+        <p id="comparison" role="status" aria-atomic="true"></p>
+      </div>
+      <p id="mode-help"></p>
       <div class="filters" id="filters" role="group" aria-label="Case categories"></div>
       <div class="pager">
         <span id="case-note" role="status"></span>
@@ -148,7 +167,7 @@
       <div class="step"><b>1. Validate</b><p>The generator checks parameter types, limits and conditions before producing cases.</p></div>
       <div class="step"><b>2. Boundaries</b><p>Cases probe both sides of a limit. Separate inputs test missing, null and empty values.</p></div>
       <div class="step"><b>3. Solve branches</b><p>Conditions become concrete inputs that take and avoid each branch. Dead branches are reported with the conflict.</p></div>
-      <div class="step"><b>4. Combine pairwise</b><p>A greedy algorithm selects cases that cover pairs of representative values across parameters.</p></div>
+      <div class="step"><b>4. Combine inputs</b><p>Pairwise covers pairs of sampled values. Three-way adds cases for triples that the pairwise plan missed.</p></div>
       <div class="step"><b>5. Check mutations</b><p>A case catches a mutation when a changed operator or threshold alters the expected result.</p></div>
     </div>
   </section>
@@ -273,11 +292,136 @@
 ]}
 ]
 </script>
+<script id="three-way-data" type="application/json">
+[
+{"summary":{"name": "apply_discount","params": ["price","percent","member","code","items"],"items": [52,52],"pairs": [67,67],"mutants": [19,19],"branches": [{"kind": "branch","name": "member discount","condition": "member == true","taken_case": "case-001","avoided_case": "case-021","note": ""},{"kind": "branch","name": "bulk order","condition": "items.length >= 10","taken_case": "case-037","avoided_case": "case-001","note": ""},{"kind": "branch","name": "promo code","condition": "code != null && code.length >= 4","taken_case": "case-001","avoided_case": "case-022","note": ""},{"kind": "branch","name": "full discount","condition": "percent >= 100","taken_case": "case-017","avoided_case": "case-001","note": ""},{"kind": "error","name": "negative price","condition": "price \u003c 0","taken_case": "case-004","avoided_case": null,"note": ""},{"kind": "error","name": "percent over range","condition": "percent > 100","taken_case": "case-018","avoided_case": null,"note": ""}],"triples": [171,171],"baseline": 117},"cases":[
+{"id": "case-001","name": "nominal inputs","category": "happy","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Every param in the middle of its allowed space. The baseline other cases vary from.","covers": ["happy:nominal","equivalence:price:in-range","equivalence:percent:in-range","equivalence:member:in-range","equivalence:code:in-range","equivalence:items:in-range","equivalence:member:true","branch:member discount:taken","branch:bulk order:avoided","branch:promo code:taken","branch:full discount:avoided","three-way:triples"]},
+{"id": "case-002","name": "price null","category": "null","inputs": {"price": null,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "error: price must not be null","rationale": "price is not nullable, so null must be rejected cleanly.","covers": ["null:price"]},
+{"id": "case-003","name": "price missing","category": "null","inputs": {"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": ["price"],"expected": "error: price is missing","rationale": "Callers forget arguments. price omitted must fail loudly.","covers": ["missing:price"]},
+{"id": "case-004","name": "price below minimum","category": "boundary","inputs": {"price": -0.01,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "error: ValueError","rationale": "One step under the minimum 0 is where off by one guards fail.","covers": ["boundary:price:below-min","error:negative price:taken"]},
+{"id": "case-005","name": "price at minimum","category": "boundary","inputs": {"price": 0.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Exactly the minimum 0 must be accepted.","covers": ["boundary:price:min","equivalence:price:zero","three-way:triples"]},
+{"id": "case-006","name": "price just above minimum","category": "boundary","inputs": {"price": 0.01,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "First value inside the range.","covers": ["equivalence:price:in-range"]},
+{"id": "case-007","name": "price just below maximum","category": "boundary","inputs": {"price": 9999.99,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Last value inside the range.","covers": ["equivalence:price:in-range"]},
+{"id": "case-008","name": "price at maximum","category": "boundary","inputs": {"price": 10000.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Exactly the maximum 10000 must be accepted.","covers": ["boundary:price:max","three-way:triples"]},
+{"id": "case-009","name": "price above maximum","category": "boundary","inputs": {"price": 10000.01,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "error: price is above maximum 10000","rationale": "One step over the maximum 10000 is where off by one guards fail.","covers": ["boundary:price:above-max"]},
+{"id": "case-010","name": "price negative","category": "error","inputs": {"price": -1.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "error: ValueError","rationale": "A negative value checks sign handling.","covers": ["equivalence:price:negative","error:negative price:taken"]},
+{"id": "case-011","name": "percent null","category": "null","inputs": {"price": 5000.0,"percent": null,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "error: percent must not be null","rationale": "percent is not nullable, so null must be rejected cleanly.","covers": ["null:percent"]},
+{"id": "case-012","name": "percent missing","category": "null","inputs": {"price": 5000.0,"member": true,"code": "sample","items": [50,51,52]},"omitted": ["percent"],"expected": "error: percent is missing","rationale": "Callers forget arguments. percent omitted must fail loudly.","covers": ["missing:percent"]},
+{"id": "case-013","name": "percent below minimum","category": "boundary","inputs": {"price": 5000.0,"percent": -1,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "error: percent is below minimum 0","rationale": "One step under the minimum 0 is where off by one guards fail.","covers": ["boundary:percent:below-min","equivalence:percent:negative"]},
+{"id": "case-014","name": "percent at minimum","category": "boundary","inputs": {"price": 5000.0,"percent": 0,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Exactly the minimum 0 must be accepted.","covers": ["boundary:percent:min","equivalence:percent:zero","three-way:triples"]},
+{"id": "case-015","name": "percent just above minimum","category": "boundary","inputs": {"price": 5000.0,"percent": 1,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "First value inside the range.","covers": ["equivalence:percent:in-range"]},
+{"id": "case-016","name": "percent just below maximum","category": "boundary","inputs": {"price": 5000.0,"percent": 99,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Last value inside the range.","covers": ["equivalence:percent:in-range"]},
+{"id": "case-017","name": "percent at maximum","category": "boundary","inputs": {"price": 5000.0,"percent": 100,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Exactly the maximum 100 must be accepted.","covers": ["boundary:percent:max","branch:full discount:taken","three-way:triples"]},
+{"id": "case-018","name": "percent above maximum","category": "boundary","inputs": {"price": 5000.0,"percent": 101,"member": true,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "error: ValueError","rationale": "One step over the maximum 100 is where off by one guards fail.","covers": ["boundary:percent:above-max","error:percent over range:taken"]},
+{"id": "case-019","name": "member null","category": "null","inputs": {"price": 5000.0,"percent": 50,"member": null,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "error: member must not be null","rationale": "member is not nullable, so null must be rejected cleanly.","covers": ["null:member"]},
+{"id": "case-020","name": "member missing","category": "null","inputs": {"price": 5000.0,"percent": 50,"code": "sample","items": [50,51,52]},"omitted": ["member"],"expected": "error: member is missing","rationale": "Callers forget arguments. member omitted must fail loudly.","covers": ["missing:member"]},
+{"id": "case-021","name": "member false","category": "equivalence","inputs": {"price": 5000.0,"percent": 50,"member": false,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Both sides of member get exercised.","covers": ["equivalence:member:false","branch:member discount:avoided","three-way:triples"]},
+{"id": "case-022","name": "code null","category": "null","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": null,"items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "code is nullable, so null is a real input path.","covers": ["null:code","branch:promo code:avoided"]},
+{"id": "case-023","name": "code missing","category": "null","inputs": {"price": 5000.0,"percent": 50,"member": true,"items": [50,51,52]},"omitted": ["code"],"expected": "error: code is missing","rationale": "Callers forget arguments. code omitted must fail loudly.","covers": ["missing:code"]},
+{"id": "case-024","name": "code empty","category": "empty","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "","items": [50,51,52]},"omitted": [],"expected": "error: code breaks pattern alphanumeric","rationale": "Empty string is the classic unhandled input.","covers": ["empty:code"]},
+{"id": "case-025","name": "code whitespace only","category": "error","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "   ","items": [50,51,52]},"omitted": [],"expected": "error: code breaks pattern alphanumeric","rationale": "Whitespace only looks present but carries nothing.","covers": ["equivalence:code:whitespace"]},
+{"id": "case-026","name": "code at maximum length","category": "boundary","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "samplexxxxxxxxxx","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Exactly 16 chars must be accepted.","covers": ["boundary:code:max-length","three-way:triples"]},
+{"id": "case-027","name": "code above maximum length","category": "boundary","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "samplexxxxxxxxxxx","items": [50,51,52]},"omitted": [],"expected": "error: code is longer than 16 chars","rationale": "17 chars is one past the limit.","covers": ["boundary:code:above-max-length"]},
+{"id": "case-028","name": "code breaking pattern","category": "error","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "abc-123!","items": [50,51,52]},"omitted": [],"expected": "error: code breaks pattern alphanumeric","rationale": "A value that breaks the alphanumeric pattern must be rejected.","covers": ["equivalence:code:pattern-break"]},
+{"id": "case-029","name": "code unicode","category": "error","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "héllo wörld ✓","items": [50,51,52]},"omitted": [],"expected": "error: code breaks pattern alphanumeric","rationale": "Non ASCII text checks byte versus character length handling.","covers": ["equivalence:code:in-range"]},
+{"id": "case-030","name": "items null","category": "null","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample","items": null},"omitted": [],"expected": "error: items must not be null","rationale": "items is not nullable, so null must be rejected cleanly.","covers": ["null:items"]},
+{"id": "case-031","name": "items missing","category": "null","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample"},"omitted": ["items"],"expected": "error: items is missing","rationale": "Callers forget arguments. items omitted must fail loudly.","covers": ["missing:items"]},
+{"id": "case-032","name": "items empty","category": "empty","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample","items": []},"omitted": [],"expected": "returns a value","rationale": "Empty collection is where reducers and index zero access break.","covers": ["empty:items","three-way:triples"]},
+{"id": "case-033","name": "items single item","category": "equivalence","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample","items": [50]},"omitted": [],"expected": "returns a value","rationale": "One item separates empty handling from many handling.","covers": ["equivalence:items:single"]},
+{"id": "case-034","name": "items at maximum length","category": "boundary","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99]},"omitted": [],"expected": "returns a value","rationale": "Exactly 50 items must be accepted.","covers": ["boundary:items:max-length"]},
+{"id": "case-035","name": "items above maximum length","category": "boundary","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100]},"omitted": [],"expected": "error: items has more than 50 items","rationale": "51 items is one past the limit.","covers": ["boundary:items:above-max-length"]},
+{"id": "case-036","name": "items duplicates","category": "equivalence","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample","items": [50,50,50]},"omitted": [],"expected": "returns a value","rationale": "Duplicate items check whether uniqueness is assumed or enforced.","covers": ["equivalence:items:duplicates"]},
+{"id": "case-037","name": "branch bulk order taken","category": "branch","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59]},"omitted": [],"expected": "returns a value","rationale": "Inputs solved from the condition items.length >= 10 so the bulk order path runs.","covers": ["branch:bulk order:taken"]},
+{"id": "case-038","name": "branch promo code threshold code.length >= 4","category": "branch","inputs": {"price": 5000.0,"percent": 50,"member": true,"code": "samp","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "code sits exactly on the threshold, where a flipped operator or shifted constant changes the outcome.","covers": ["branch:promo code:taken"]},
+{"id": "case-039","name": "pairwise combination 1","category": "pairwise","inputs": {"price": 0.0,"percent": 0,"member": true,"code": "sample","items": []},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-040","name": "pairwise combination 2","category": "pairwise","inputs": {"price": 5000.0,"percent": 50,"member": false,"code": "samplexxxxxxxxxx","items": []},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-041","name": "pairwise combination 3","category": "pairwise","inputs": {"price": 10000.0,"percent": 100,"member": true,"code": "samplexxxxxxxxxx","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-042","name": "pairwise combination 4","category": "pairwise","inputs": {"price": 0.0,"percent": 50,"member": false,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-043","name": "pairwise combination 5","category": "pairwise","inputs": {"price": 5000.0,"percent": 0,"member": true,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-044","name": "pairwise combination 6","category": "pairwise","inputs": {"price": 10000.0,"percent": 0,"member": false,"code": "samplexxxxxxxxxx","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-045","name": "pairwise combination 7","category": "pairwise","inputs": {"price": 0.0,"percent": 100,"member": false,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-046","name": "pairwise combination 8","category": "pairwise","inputs": {"price": 10000.0,"percent": 50,"member": true,"code": "sample","items": []},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-047","name": "pairwise combination 9","category": "pairwise","inputs": {"price": 5000.0,"percent": 100,"member": true,"code": "sample","items": []},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-048","name": "pairwise combination 10","category": "pairwise","inputs": {"price": 0.0,"percent": 0,"member": true,"code": "samplexxxxxxxxxx","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-049","name": "pairwise combination 12","category": "pairwise","inputs": {"price": 0.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["pairwise:pairs","three-way:triples"]},
+{"id": "case-050","name": "three-way combination 1","category": "three-way","inputs": {"price": 0.0,"percent": 0,"member": false,"code": "sample","items": []},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-051","name": "three-way combination 2","category": "three-way","inputs": {"price": 0.0,"percent": 0,"member": true,"code": "samplexxxxxxxxxx","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-052","name": "three-way combination 3","category": "three-way","inputs": {"price": 0.0,"percent": 50,"member": false,"code": "samplexxxxxxxxxx","items": []},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-053","name": "three-way combination 4","category": "three-way","inputs": {"price": 0.0,"percent": 100,"member": true,"code": "samplexxxxxxxxxx","items": []},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-054","name": "three-way combination 5","category": "three-way","inputs": {"price": 0.0,"percent": 100,"member": false,"code": "samplexxxxxxxxxx","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-055","name": "three-way combination 6","category": "three-way","inputs": {"price": 5000.0,"percent": 0,"member": false,"code": "samplexxxxxxxxxx","items": []},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-056","name": "three-way combination 7","category": "three-way","inputs": {"price": 5000.0,"percent": 50,"member": false,"code": "samplexxxxxxxxxx","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-057","name": "three-way combination 8","category": "three-way","inputs": {"price": 5000.0,"percent": 100,"member": false,"code": "samplexxxxxxxxxx","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-058","name": "three-way combination 9","category": "three-way","inputs": {"price": 10000.0,"percent": 0,"member": true,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-059","name": "three-way combination 10","category": "three-way","inputs": {"price": 10000.0,"percent": 0,"member": false,"code": "sample","items": []},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-060","name": "three-way combination 11","category": "three-way","inputs": {"price": 10000.0,"percent": 0,"member": false,"code": "sample","items": [50,51,52]},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-061","name": "three-way combination 12","category": "three-way","inputs": {"price": 10000.0,"percent": 50,"member": false,"code": "samplexxxxxxxxxx","items": []},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-062","name": "three-way combination 13","category": "three-way","inputs": {"price": 10000.0,"percent": 50,"member": true,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-063","name": "three-way combination 14","category": "three-way","inputs": {"price": 10000.0,"percent": 100,"member": false,"code": "sample","items": []},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-064","name": "three-way combination 15","category": "three-way","inputs": {"price": 10000.0,"percent": 100,"member": true,"code": "sample","items": [50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]}
+]},
+{"summary":{"name": "validate_signup","params": ["email","age","tier","referral"],"items": [43,43],"pairs": [37,37],"mutants": [12,12],"branches": [{"kind": "branch","name": "paid tier","condition": "tier == \"pro\" || tier == \"team\"","taken_case": "case-023","avoided_case": "case-001","note": ""},{"kind": "branch","name": "minor account","condition": "age \u003c 18","taken_case": "case-034","avoided_case": "case-001","note": ""},{"kind": "branch","name": "referred signup","condition": "referral != null","taken_case": "case-001","avoided_case": "case-026","note": ""},{"kind": "error","name": "underage","condition": "age \u003c 13","taken_case": "case-013","avoided_case": null,"note": ""}],"triples": [60,60],"baseline": 39},"cases":[
+{"id": "case-001","name": "nominal inputs","category": "happy","inputs": {"email": "user@example.com","age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Every param in the middle of its allowed space. The baseline other cases vary from.","covers": ["happy:nominal","equivalence:email:in-range","equivalence:age:in-range","equivalence:tier:in-range","equivalence:referral:in-range","equivalence:tier:free","branch:paid tier:avoided","branch:minor account:avoided","branch:referred signup:taken","three-way:triples"]},
+{"id": "case-002","name": "email null","category": "null","inputs": {"email": null,"age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: email must not be null","rationale": "email is not nullable, so null must be rejected cleanly.","covers": ["null:email"]},
+{"id": "case-003","name": "email missing","category": "null","inputs": {"age": 67,"tier": "free","referral": "my-slu"},"omitted": ["email"],"expected": "error: email is missing","rationale": "Callers forget arguments. email omitted must fail loudly.","covers": ["missing:email"]},
+{"id": "case-004","name": "email empty","category": "empty","inputs": {"email": "","age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: email is shorter than 3 chars","rationale": "Empty string is the classic unhandled input.","covers": ["empty:email"]},
+{"id": "case-005","name": "email whitespace only","category": "error","inputs": {"email": "   ","age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: email breaks pattern email","rationale": "Whitespace only looks present but carries nothing.","covers": ["equivalence:email:whitespace"]},
+{"id": "case-006","name": "email at minimum length","category": "boundary","inputs": {"email": "a@b","age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: email breaks pattern email","rationale": "Exactly 3 chars must be accepted.","covers": ["boundary:email:min-length"]},
+{"id": "case-007","name": "email at maximum length","category": "boundary","inputs": {"email": "userxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com","age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Exactly 64 chars must be accepted.","covers": ["boundary:email:max-length"]},
+{"id": "case-008","name": "email above maximum length","category": "boundary","inputs": {"email": "userxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com","age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: email is longer than 64 chars","rationale": "65 chars is one past the limit.","covers": ["boundary:email:above-max-length"]},
+{"id": "case-009","name": "email breaking pattern","category": "error","inputs": {"email": "not-an-email","age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: email breaks pattern email","rationale": "A value that breaks the email pattern must be rejected.","covers": ["equivalence:email:pattern-break"]},
+{"id": "case-010","name": "email unicode","category": "error","inputs": {"email": "héllo wörld ✓","age": 67,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: email breaks pattern email","rationale": "Non ASCII text checks byte versus character length handling.","covers": ["equivalence:email:in-range"]},
+{"id": "case-011","name": "age null","category": "null","inputs": {"email": "user@example.com","age": null,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: age must not be null","rationale": "age is not nullable, so null must be rejected cleanly.","covers": ["null:age"]},
+{"id": "case-012","name": "age missing","category": "null","inputs": {"email": "user@example.com","tier": "free","referral": "my-slu"},"omitted": ["age"],"expected": "error: age is missing","rationale": "Callers forget arguments. age omitted must fail loudly.","covers": ["missing:age"]},
+{"id": "case-013","name": "age below minimum","category": "boundary","inputs": {"email": "user@example.com","age": 12,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: ValueError","rationale": "One step under the minimum 13 is where off by one guards fail.","covers": ["boundary:age:below-min","error:underage:taken"]},
+{"id": "case-014","name": "age at minimum","category": "boundary","inputs": {"email": "user@example.com","age": 13,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Exactly the minimum 13 must be accepted.","covers": ["boundary:age:min","three-way:triples"]},
+{"id": "case-015","name": "age just above minimum","category": "boundary","inputs": {"email": "user@example.com","age": 14,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "First value inside the range.","covers": ["equivalence:age:in-range"]},
+{"id": "case-016","name": "age just below maximum","category": "boundary","inputs": {"email": "user@example.com","age": 119,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Last value inside the range.","covers": ["equivalence:age:in-range"]},
+{"id": "case-017","name": "age at maximum","category": "boundary","inputs": {"email": "user@example.com","age": 120,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Exactly the maximum 120 must be accepted.","covers": ["boundary:age:max","three-way:triples"]},
+{"id": "case-018","name": "age above maximum","category": "boundary","inputs": {"email": "user@example.com","age": 121,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: age is above maximum 120","rationale": "One step over the maximum 120 is where off by one guards fail.","covers": ["boundary:age:above-max"]},
+{"id": "case-019","name": "age zero","category": "error","inputs": {"email": "user@example.com","age": 0,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: ValueError","rationale": "Zero is its own equivalence class in most numeric code.","covers": ["equivalence:age:zero","error:underage:taken"]},
+{"id": "case-020","name": "age negative","category": "error","inputs": {"email": "user@example.com","age": -1,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "error: ValueError","rationale": "A negative value checks sign handling.","covers": ["equivalence:age:negative","error:underage:taken"]},
+{"id": "case-021","name": "tier null","category": "null","inputs": {"email": "user@example.com","age": 67,"tier": null,"referral": "my-slu"},"omitted": [],"expected": "error: tier must not be null","rationale": "tier is not nullable, so null must be rejected cleanly.","covers": ["null:tier"]},
+{"id": "case-022","name": "tier missing","category": "null","inputs": {"email": "user@example.com","age": 67,"referral": "my-slu"},"omitted": ["tier"],"expected": "error: tier is missing","rationale": "Callers forget arguments. tier omitted must fail loudly.","covers": ["missing:tier"]},
+{"id": "case-023","name": "tier pro","category": "equivalence","inputs": {"email": "user@example.com","age": 67,"tier": "pro","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Declared value pro of tier.","covers": ["equivalence:tier:pro","branch:paid tier:taken","three-way:triples"]},
+{"id": "case-024","name": "tier team","category": "equivalence","inputs": {"email": "user@example.com","age": 67,"tier": "team","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Declared value team of tier.","covers": ["equivalence:tier:team","branch:paid tier:taken","three-way:triples"]},
+{"id": "case-025","name": "tier undeclared value","category": "error","inputs": {"email": "user@example.com","age": 67,"tier": "__undeclared__","referral": "my-slu"},"omitted": [],"expected": "error: tier must be one of free, pro, team","rationale": "A value outside the declared set for tier must be rejected.","covers": ["equivalence:tier:invalid"]},
+{"id": "case-026","name": "referral null","category": "null","inputs": {"email": "user@example.com","age": 67,"tier": "free","referral": null},"omitted": [],"expected": "returns a value","rationale": "referral is nullable, so null is a real input path.","covers": ["null:referral","branch:referred signup:avoided"]},
+{"id": "case-027","name": "referral missing","category": "null","inputs": {"email": "user@example.com","age": 67,"tier": "free"},"omitted": ["referral"],"expected": "error: referral is missing","rationale": "Callers forget arguments. referral omitted must fail loudly.","covers": ["missing:referral"]},
+{"id": "case-028","name": "referral empty","category": "empty","inputs": {"email": "user@example.com","age": 67,"tier": "free","referral": ""},"omitted": [],"expected": "error: referral breaks pattern slug","rationale": "Empty string is the classic unhandled input.","covers": ["empty:referral"]},
+{"id": "case-029","name": "referral whitespace only","category": "error","inputs": {"email": "user@example.com","age": 67,"tier": "free","referral": "   "},"omitted": [],"expected": "error: referral breaks pattern slug","rationale": "Whitespace only looks present but carries nothing.","covers": ["equivalence:referral:whitespace"]},
+{"id": "case-030","name": "referral at maximum length","category": "boundary","inputs": {"email": "user@example.com","age": 67,"tier": "free","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Exactly 12 chars must be accepted.","covers": ["boundary:referral:max-length","three-way:triples"]},
+{"id": "case-031","name": "referral above maximum length","category": "boundary","inputs": {"email": "user@example.com","age": 67,"tier": "free","referral": "my-slugxxxxxx"},"omitted": [],"expected": "error: referral is longer than 12 chars","rationale": "13 chars is one past the limit.","covers": ["boundary:referral:above-max-length"]},
+{"id": "case-032","name": "referral breaking pattern","category": "error","inputs": {"email": "user@example.com","age": 67,"tier": "free","referral": "Not A Slug"},"omitted": [],"expected": "error: referral breaks pattern slug","rationale": "A value that breaks the slug pattern must be rejected.","covers": ["equivalence:referral:pattern-break"]},
+{"id": "case-033","name": "referral unicode","category": "error","inputs": {"email": "user@example.com","age": 67,"tier": "free","referral": "héllo wörld ✓"},"omitted": [],"expected": "error: referral is longer than 12 chars","rationale": "Non ASCII text checks byte versus character length handling.","covers": ["equivalence:referral:in-range"]},
+{"id": "case-034","name": "branch minor account taken","category": "branch","inputs": {"email": "user@example.com","age": 17,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Inputs solved from the condition age \u003c 18 so the minor account path runs.","covers": ["branch:minor account:taken"]},
+{"id": "case-035","name": "branch minor account threshold age \u003c 18","category": "branch","inputs": {"email": "user@example.com","age": 18,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "age sits exactly on the threshold, where a flipped operator or shifted constant changes the outcome.","covers": ["branch:minor account:avoided"]},
+{"id": "case-036","name": "pairwise combination 2","category": "pairwise","inputs": {"email": "userxxxxxxxx@example.com","age": 67,"tier": "pro","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-037","name": "pairwise combination 3","category": "pairwise","inputs": {"email": "user@example.com","age": 120,"tier": "team","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-038","name": "pairwise combination 4","category": "pairwise","inputs": {"email": "userxxxxxxxx@example.com","age": 13,"tier": "team","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-039","name": "pairwise combination 6","category": "pairwise","inputs": {"email": "userxxxxxxxx@example.com","age": 120,"tier": "free","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-040","name": "pairwise combination 7","category": "pairwise","inputs": {"email": "user@example.com","age": 13,"tier": "pro","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["three-way:triples"]},
+{"id": "case-041","name": "pairwise combination 9","category": "pairwise","inputs": {"email": "user@example.com","age": 120,"tier": "pro","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Representative values combined so every pair of params meets in some case. Interaction bugs hide in pairs far more often than in triples.","covers": ["pairwise:pairs","three-way:triples"]},
+{"id": "case-042","name": "three-way combination 1","category": "three-way","inputs": {"email": "user@example.com","age": 13,"tier": "team","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-043","name": "three-way combination 2","category": "three-way","inputs": {"email": "userxxxxxxxx@example.com","age": 13,"tier": "free","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-044","name": "three-way combination 3","category": "three-way","inputs": {"email": "userxxxxxxxx@example.com","age": 13,"tier": "pro","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-045","name": "three-way combination 4","category": "three-way","inputs": {"email": "userxxxxxxxx@example.com","age": 67,"tier": "free","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-046","name": "three-way combination 5","category": "three-way","inputs": {"email": "userxxxxxxxx@example.com","age": 67,"tier": "team","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-047","name": "three-way combination 6","category": "three-way","inputs": {"email": "userxxxxxxxx@example.com","age": 120,"tier": "pro","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-048","name": "three-way combination 7","category": "three-way","inputs": {"email": "userxxxxxxxx@example.com","age": 120,"tier": "team","referral": "my-slu"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-049","name": "three-way combination 8","category": "three-way","inputs": {"email": "user@example.com","age": 67,"tier": "pro","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-050","name": "three-way combination 9","category": "three-way","inputs": {"email": "user@example.com","age": 67,"tier": "team","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]},
+{"id": "case-051","name": "three-way combination 10","category": "three-way","inputs": {"email": "user@example.com","age": 120,"tier": "free","referral": "my-slugxxxxx"},"omitted": [],"expected": "returns a value","rationale": "Covers an interaction among three sampled parameters missing from earlier cases.","covers": ["three-way:triples"]}
+]}
+]
+</script>
 <script>
 "use strict";
 const byId = id => document.getElementById(id);
 const plans = JSON.parse(byId("demo-data").textContent);
+const extended = JSON.parse(byId("three-way-data").textContent);
 const pageSize = 6;
+let base, variant;
 let plan, filtered, page;
 
 function element(tag, label, cls) {
@@ -304,7 +448,8 @@ function selectButton(group, selected) {
 function caseCard(row) {
   const card = element("article", undefined, "case");
   card.id = row.id;
-  card.setAttribute("aria-label", plan.summary.name + " · " + row.id + " · " + row.name);
+  card.setAttribute("aria-label", plan.summary.name + " · " + row.id + " · " + row.name
+    + (plan === variant ? " · Three-way" : ""));
   card.tabIndex = -1;
   const inputs = plan.summary.params.map(name => {
     const value = Object.hasOwn(row.inputs, name) ? JSON.stringify(row.inputs[name]) : "(missing)";
@@ -347,6 +492,10 @@ function jumpToCase(id) {
 function renderCoverage() {
   const {items, pairs, mutants, branches} = plan.summary;
   const metrics = [["Coverage items", items], ["Input pairs", pairs], ["Mutants killed", mutants]];
+  if (variant) {
+    const {baseline, triples} = variant.summary;
+    metrics.push(["Input triples", plan === variant ? triples : [baseline, triples[1]], false]);
+  }
   const stats = byId("stats");
   const coverage = byId("coverage");
   coverage.replaceChildren();
@@ -357,8 +506,8 @@ function renderCoverage() {
     stats.append(card);
   }
   stat(plan.cases.length, "Generated cases");
-  for (const [label, [count, total]] of metrics) {
-    stat(total ? count + " / " + total : "—", label);
+  for (const [label, [count, total], showStat = true] of metrics) {
+    if (showStat) stat(total ? count + " / " + total : "—", label);
     const pct = total ? Math.round(1000 * count / total) / 10 : 0;
     const row = element("div", undefined, "bar-row");
     const bar = element("div", undefined, "bar");
@@ -386,11 +535,39 @@ function renderCoverage() {
 }
 
 function selectPlan(next, selected) {
-  plan = next;
-  const download = byId("download");
-  download.download = plan.summary.name + ".plan.json";
-  download.href = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(plan, null, 2) + "\n");
+  const wasThreeWay = plan && plan === variant;
+  base = next;
+  variant = extended.find(entry => entry.summary.name === base.summary.name);
   selectButton("presets", selected);
+  byId("three-way").disabled = !variant;
+  byId("mode-help").textContent = variant
+    ? "A triple combines one sampled value from each of three distinct parameters. Each combination counts once, including valid inputs that trigger a declared error."
+    : base.summary.params.length < 3
+      ? base.summary.name + " takes one parameter. Three-way coverage needs at least three."
+      : "No three-way snapshot is available for this sample.";
+  showPlan(wasThreeWay && variant ? variant : base);
+}
+
+function showPlan(next) {
+  plan = next;
+  const threeWay = plan === variant;
+  selectButton("modes", byId(threeWay ? "three-way" : "pairwise"));
+  const comparison = byId("comparison");
+  comparison.replaceChildren();
+  if (variant) {
+    const {baseline, triples: [covered, total]} = variant.summary;
+    const added = variant.cases.length - base.cases.length;
+    comparison.append(
+      element(threeWay ? "span" : "strong", "Pairwise " + baseline + " / " + total),
+      element("span", " → "),
+      element(threeWay ? "strong" : "span", "Three-way " + covered + " / " + total),
+      element("span", " triples · +" + added + (added === 1 ? " case" : " cases"))
+    );
+  }
+  const download = byId("download");
+  download.download = plan.summary.name + (threeWay ? ".three-way" : "") + ".plan.json";
+  download.setAttribute("aria-label", "Download " + plan.summary.name + (threeWay ? " three-way" : " pairwise") + " plan JSON");
+  download.href = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(plan, null, 2) + "\n");
   const categories = ["all", ...new Set(plan.cases.map(row => row.category))];
   const buttons = categories.map(category => {
     const rows = category === "all" ? plan.cases : plan.cases.filter(row => row.category === category);
@@ -406,6 +583,8 @@ function selectPlan(next, selected) {
   renderCoverage();
 }
 
+byId("pairwise").addEventListener("click", () => showPlan(base));
+byId("three-way").addEventListener("click", () => showPlan(variant));
 byId("prev").addEventListener("click", () => showPage(page - 1));
 byId("next").addEventListener("click", () => showPage(page + 1));
 for (const entry of plans) {

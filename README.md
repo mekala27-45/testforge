@@ -10,8 +10,8 @@ Python.
 
 [Explore generated test plans](https://mekala27-45.github.io/testforge/)
 
-Select a function, filter its cases or follow a branch to the inputs
-that take or avoid it. Try `clamp_score` to see why one branch has no
+Choose a function, compare pairwise and three-way plans, then follow a
+branch to the inputs that take or avoid it. Try `clamp_score` to see why one branch has no
 valid input. Download the selected plan as JSON to inspect every case,
 including those hidden by a filter. The demo also works offline by
 opening `docs/index.html`.
@@ -78,6 +78,14 @@ cargo run -- generate --spec examples/validate_signup.json --strength 3 --out si
 Both commands default to `--strength 2`. Strength 3 accepts three to six
 parameters. It keeps existing case IDs and adds rows for combinations
 the default plan missed. In Rust use `generate_three_way(&spec)?`.
+
+The [interactive explorer](https://mekala27-45.github.io/testforge/)
+lets you compare both plans.
+
+| Function | Original cases | Added cases | Triples before | Triples after |
+| --- | ---: | ---: | ---: | ---: |
+| `apply_discount` | 49 | 15 | 117 / 171 | 171 / 171 |
+| `validate_signup` | 41 | 10 | 39 / 60 | 60 / 60 |
 
 The JSON field `three_way` reports the original count in `baseline`,
 the final `covered` count and the `total` sampled triples. The coverage
@@ -187,11 +195,11 @@ the calls and compare them with `cases.json`. This checks that a nullable
 middle argument can be explicitly null, that later arguments stay in
 place, and that a missing last argument shortens the call.
 
-Run `cargo run --quiet --example demo_data` to export the three built-in
-plans and their coverage totals as one JSON array. After a change to
-the generator, replace the contents of the `demo-data` script in
-`docs/index.html` with that output. `cargo test --test demo_snapshot`
-checks the embedded cases and totals against a fresh run.
+The offline demo uses two JSON blocks in `docs/index.html`. Refresh
+`demo-data` with the output of `cargo run --quiet --example demo_data`
+and `three-way-data` with `cargo run --quiet --example demo_data -- --three-way`.
+Run `cargo test --test demo_snapshot` to compare both blocks against the
+generator.
 
 ## Sample result
 

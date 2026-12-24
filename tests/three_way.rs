@@ -206,6 +206,18 @@ fn six_parameters_cover_all_twenty_column_triples() {
 }
 
 #[test]
+fn six_four_value_enums_cover_the_full_supported_domain() {
+    let names = ["p0", "p1", "p2", "p3", "p4", "p5"];
+    let params = names.map(|name| format!(
+        r#"{{"name":"{name}","type":"enum","values":["a","b","c","d"]}}"#
+    )).join(",");
+    let text = format!(r#"{{"function":"options","params":[{params}]}}"#);
+    let f = Fixture::new("wide", &text);
+    let domains = names.map(|name| (name, labels(&["a", "b", "c", "d"])));
+    check_projections(&parse(&f.triples()).unwrap(), &domains, 1280);
+}
+
+#[test]
 fn unsupported_strengths_and_domains_fail_before_creating_outputs() {
     let f = Fixture::new("invalid", BOOLS);
     f.refuse(&["--strength"]);
