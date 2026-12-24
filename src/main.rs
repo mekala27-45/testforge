@@ -4,8 +4,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 use testforge::eval::{eval_passed, run_eval};
-use testforge::generate::generate;
-use testforge::model::parse_spec;
+use testforge::generate::{generate, generate_three_way, Plan};
+use testforge::model::{parse_spec, Spec};
 use testforge::report::{html_report, json_report, markdown_report, summary_lines};
 use testforge::sample::{DISCOUNT_SPEC, SIGNUP_SPEC};
 use testforge::skeleton::{python_skeleton, rust_skeleton, typescript_skeleton};
@@ -17,8 +17,8 @@ fn usage() -> String {
         "Usage:",
         "  testforge demo",
         "  testforge eval",
-        "  testforge plan --spec <file> [--format markdown|html|json]",
-        "  testforge generate --spec <file> --out <dir> [--lang rust|typescript|python|all]",
+        "  testforge plan --spec <file> [--format markdown|html|json] [--strength 2|3]",
+        "  testforge generate --spec <file> --out <dir> [--lang rust|typescript|python|all] [--strength 2|3]",
         "",
         "Exit codes: 0 success, 1 evaluation failure, 2 refused spec or bad usage.",
     ]
@@ -109,12 +109,29 @@ fn eval() -> ExitCode {
     }
 }
 
-fn plan_command(path: &str, format: &str) -> ExitCode {
-    let spec = match load_spec(path) {
-        Ok(spec) => spec,
+fn load_plan(path: &str, args: &BTreeMap<&str, &str>) -> Result<(Spec, Plan), ExitCode> {
+    let strength = args.get("--strength").copied().unwrap_or("2");
+    if !matches!(strength, "2" | "3") {
+        eprintln!("--strength must be 2 or 3");
+        return Err(ExitCode::from(2));
+    }
+    let spec = load_spec(path)?;
+    let plan = if strength == "3" {
+        generate_three_way(&spec).map_err(|message| {
+            eprintln!("{message}");
+            ExitCode::from(2)
+        })?
+    } else {
+        generate(&spec)
+    };
+    Ok((spec, plan))
+}
+
+fn plan_command(path: &str, format: &str, args: &BTreeMap<&str, &str>) -> ExitCode {
+    let (spec, plan) = match load_plan(path, args) {
+        Ok(pair) => pair,
         Err(code) => return code,
     };
-    let plan = generate(&spec);
     match format {
         "markdown" => print!("{}", markdown_report(&spec, &plan)),
         "html" => print!("{}", html_report(&spec, &plan)),
@@ -132,12 +149,11 @@ fn reserved_name(name: &str) -> bool {
         || matches!(stem.as_bytes(), [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9'])
 }
 
-fn generate_command(path: &str, out_dir: &str, lang: &str) -> ExitCode {
-    let spec = match load_spec(path) {
-        Ok(spec) => spec,
+fn generate_command(path: &str, out_dir: &str, lang: &str, args: &BTreeMap<&str, &str>) -> ExitCode {
+    let (spec, plan) = match load_plan(path, args) {
+        Ok(pair) => pair,
         Err(code) => return code,
     };
-    let plan = generate(&spec);
     let mut files: Vec<(String, String)> = vec![
         ("cases.json".to_string(), json_report(&spec, &plan)),
         ("coverage.md".to_string(), markdown_report(&spec, &plan)),
@@ -216,23 +232,23 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         "demo" if rest.is_empty() => Ok(demo()),
         "eval" if rest.is_empty() => Ok(eval()),
         "plan" => {
-            let args = options(rest, &["--spec", "--format"])?;
+            let args = options(rest, &["--spec", "--format", "--strength"])?;
             let path = args.get("--spec").ok_or("missing --spec <file>")?;
             let format = args.get("--format").copied().unwrap_or("markdown");
             if !matches!(format, "markdown" | "html" | "json") {
                 return Err(format!("unknown format {format}"));
             }
-            Ok(plan_command(path, format))
+            Ok(plan_command(path, format, &args))
         }
         "generate" => {
-            let args = options(rest, &["--spec", "--out", "--lang"])?;
+            let args = options(rest, &["--spec", "--out", "--lang", "--strength"])?;
             let path = args.get("--spec").ok_or("missing --spec <file>")?;
             let out = args.get("--out").ok_or("missing --out <dir>")?;
             let lang = args.get("--lang").copied().unwrap_or("all");
             if !matches!(lang, "rust" | "typescript" | "python" | "all") {
                 return Err(format!("unknown language {lang}"));
             }
-            Ok(generate_command(path, out, lang))
+            Ok(generate_command(path, out, lang, &args))
         }
         _ => Err(format!("invalid command or arguments: {cmd}")),
     }

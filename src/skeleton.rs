@@ -149,9 +149,10 @@ fn rust_args(spec: &Spec, case: &Case) -> Result<String, String> {
 pub fn rust_skeleton(spec: &Spec, plan: &Plan) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "// Test skeletons for {}.\n// {} cases across happy, boundary, equivalence, null, empty, branch, error, and pairwise groups.\n// Use Option<T> for nullable parameters. Ignored cases require a request adapter.\n// Fill in the marked assertions with the real expected values.\n\n",
+        "// Test skeletons for {}.\n// {} cases across happy, boundary, equivalence, null, empty, branch, error, and {} groups.\n// Use Option<T> for nullable parameters. Ignored cases require a request adapter.\n// Fill in the marked assertions with the real expected values.\n\n",
         spec.function,
-        plan.cases.len()
+        plan.cases.len(),
+        if plan.three_way.is_some() { "pairwise and three-way" } else { "pairwise" }
     ));
     for case in &plan.cases {
         let args = rust_args(spec, case);

@@ -30,6 +30,7 @@ pub fn summary_lines(spec: &Spec, plan: &Plan) -> Vec<String> {
         "branch",
         "error",
         "pairwise",
+        "three-way",
     ] {
         let count = plan.count_category(category);
         if count > 0 {
@@ -40,6 +41,9 @@ pub fn summary_lines(spec: &Spec, plan: &Plan) -> Vec<String> {
         "  pairwise pairs: {} of {}",
         plan.pairwise_covered, plan.pairwise_pairs
     ));
+    if let Some(triples) = &plan.three_way {
+        lines.push(format!("  three-way triples: {} of {}", triples.covered, triples.total));
+    }
     lines.push(format!(
         "  mutants killed: {} of {} ({})",
         plan.mutants
@@ -340,7 +344,7 @@ pub fn json_report(spec: &Spec, plan: &Plan) -> String {
             ])
         })
         .collect();
-    Json::Obj(vec![
+    let mut fields = vec![
         ("function".to_string(), Json::Str(spec.function.clone())),
         (
             "coverage_rate".to_string(),
@@ -364,6 +368,16 @@ pub fn json_report(spec: &Spec, plan: &Plan) -> String {
         ("coverage".to_string(), Json::Arr(coverage)),
         ("branches".to_string(), Json::Arr(branches)),
         ("mutants".to_string(), Json::Arr(mutants)),
-    ])
-    .to_string_pretty()
+    ];
+    if let Some(triples) = &plan.three_way {
+        fields.push((
+            "three_way".into(),
+            Json::Obj(vec![
+                ("baseline".into(), Json::Int(triples.baseline as i64)),
+                ("covered".into(), Json::Int(triples.covered as i64)),
+                ("total".into(), Json::Int(triples.total as i64)),
+            ]),
+        ));
+    }
+    Json::Obj(fields).to_string_pretty()
 }

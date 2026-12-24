@@ -63,6 +63,34 @@ Cases are deduplicated by input signature, with coverage merged, so
 the plan stays as small as the coverage allows. Output is
 deterministic: the same spec produces byte identical reports.
 
+## Three-way coverage
+
+Use `--strength 3` when a bug requires three inputs to coincide. For
+example, a discount may apply only to members who enter a promo code
+and place a bulk order. A test suite can cover every pair of those
+conditions without exercising all three together.
+
+```sh
+cargo run -- plan --spec examples/apply_discount.json --strength 3 --format json
+cargo run -- generate --spec examples/validate_signup.json --strength 3 --out signup-triples
+```
+
+Both commands default to `--strength 2`. Strength 3 accepts three to six
+parameters. It keeps existing case IDs and adds rows for combinations
+the default plan missed. In Rust use `generate_three_way(&spec)?`.
+
+The JSON field `three_way` reports the original count in `baseline`,
+the final `covered` count and the `total` sampled triples. The coverage
+item `three-way:triples` lists case IDs that together witness the result.
+A row counts only when every input belongs to its sampled domain.
+A declared business error on a sampled input still counts as an input
+combination. Missing fields and nulls have separate test cases.
+
+Each parameter contributes at most four representative values. With six
+parameters this gives at most 1,280 triples across 20 column groups.
+If a parameter has no valid representative, the command exits with code
+2 before creating output files.
+
 ## Spec format
 
 ```json
@@ -208,7 +236,6 @@ collection, and a greedy pairwise covering array.
 ## Roadmap
 
 - Param against param comparisons in branch conditions.
-- Three way combinations for small param counts.
 - Reading specs from function signatures in Rust, TypeScript, and
   Python source.
 - Shrinking a failing case against a live implementation.

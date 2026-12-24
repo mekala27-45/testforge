@@ -88,6 +88,21 @@ fraction of the maintenance cost. Representatives are valid values
 only; invalid combinations are already covered by the single param
 error cases.
 
+### Three-way coverage
+
+The optional extension indexes a triple by three parameter positions
+and three value indices. Equal values in different columns stay distinct.
+Scan existing cases in order and remove covered triples only for rows
+composed entirely of representatives. Retain each contributing case ID
+as evidence, regardless of its original category.
+
+For every new row, fix the first uncovered triple in sorted order and
+choose each remaining value by how many additional triples it covers.
+Ties use the earliest representative. Fixing the seed guarantees progress.
+The extension needs at most one additional row per target triple and
+never builds the Cartesian product of all columns. The normal builder
+still assigns outcomes, case IDs and mutation hints.
+
 ### Skeletons state shape, not invented values
 
 Returning cases assert a marked placeholder plus the spec invariants
