@@ -113,8 +113,9 @@ An I/O failure during writing can still leave a partial export.
 skeletons for the chosen language (Rust `#[test]` functions,
 TypeScript node:test suites, Python unittest classes). Skeleton
 assertions for returning cases are marked placeholders, since the
-exact result value belongs to the real implementation. The skeletons include error assertions and
-list the invariants as comments for each returning case.
+exact result value belongs to the real implementation. The skeletons
+include error assertions and list the invariants as comments for each
+returning case.
 
 Exit codes: 0 success, 1 evaluation failure, 2 refused spec or bad
 usage.
@@ -151,6 +152,12 @@ CI compiles and runs the generated Rust discount suite against
 [`tests/fixtures/discount.rs`](tests/fixtures/discount.rs). The fixture
 checks input validation. Add your own return-value assertions and adapt
 the error checks if your function returns `Result` instead of panicking.
+
+CI also runs Python and TypeScript tests generated from the same
+[three-argument spec](tests/fixtures/choose.json). The fixtures record
+the calls and compare them with `cases.json`. This checks that a nullable
+middle argument can be explicitly null, that later arguments stay in
+place, and that a missing last argument shortens the call.
 
 Run `cargo run --quiet --example demo_data` to export the three built-in
 plans and their coverage totals as one JSON array. After a change to

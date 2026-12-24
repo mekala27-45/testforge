@@ -4,14 +4,7 @@ use testforge::model::parse_spec;
 use testforge::report::json_report;
 use testforge::skeleton::{python_skeleton, rust_skeleton, typescript_skeleton};
 
-const SPEC: &str = r#"{
-    "function": "choose",
-    "params": [
-        {"name":"a", "type":"bool"},
-        {"name":"b", "type":"bool", "nullable":true},
-        {"name":"c", "type":"bool"}
-    ]
-}"#;
+const SPEC: &str = include_str!("fixtures/choose.json");
 
 #[test]
 fn json_preserves_missing_keys_and_explicit_null_across_all_cases() {
