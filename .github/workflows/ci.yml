@@ -41,6 +41,10 @@ jobs:
           python3 "$out/replay.py"
           cat tests/fixtures/choose.mjs "$out/choose.test.ts" > "$out/replay.mts"
           node --test "$out/replay.mts"
+      - name: Export three-way demo plans
+        run: |
+          cargo run --quiet --example demo_data -- --three-way > "$RUNNER_TEMP/triples.json"
+          python3 -m json.tool "$RUNNER_TEMP/triples.json" > /dev/null
 
   windows:
     runs-on: windows-latest
@@ -49,5 +53,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Check report paths on Windows
-        run: cargo test --test cli_paths
+      - name: Check CLI paths and three-way planning on Windows
+        run: cargo test --test cli_paths --test three_way

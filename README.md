@@ -10,8 +10,8 @@ Python.
 
 [Explore generated test plans](https://mekala27-45.github.io/testforge/)
 
-Select a function, filter its cases or follow a branch to the inputs
-that take or avoid it. Try `clamp_score` to see why one branch has no
+Choose a function, compare pairwise and three-way plans, then follow a
+branch to the inputs that take or avoid it. Try `clamp_score` to see why one branch has no
 valid input. Download the selected plan as JSON to inspect every case,
 including those hidden by a filter. The demo also works offline by
 opening `docs/index.html`.
@@ -62,6 +62,42 @@ trusting a case count.
 Cases are deduplicated by input signature, with coverage merged, so
 the plan stays as small as the coverage allows. Output is
 deterministic: the same spec produces byte identical reports.
+
+## Three-way coverage
+
+Use `--strength 3` when a bug requires three inputs to coincide. For
+example, a discount may apply only to members who enter a promo code
+and place a bulk order. A test suite can cover every pair of those
+conditions without exercising all three together.
+
+```sh
+cargo run -- plan --spec examples/apply_discount.json --strength 3 --format json
+cargo run -- generate --spec examples/validate_signup.json --strength 3 --out signup-triples
+```
+
+Both commands default to `--strength 2`. Strength 3 accepts three to six
+parameters. It keeps existing case IDs and adds rows for combinations
+the default plan missed. In Rust use `generate_three_way(&spec)?`.
+
+The [interactive explorer](https://mekala27-45.github.io/testforge/)
+lets you compare both plans.
+
+| Function | Original cases | Added cases | Triples before | Triples after |
+| --- | ---: | ---: | ---: | ---: |
+| `apply_discount` | 49 | 15 | 117 / 171 | 171 / 171 |
+| `validate_signup` | 41 | 10 | 39 / 60 | 60 / 60 |
+
+The JSON field `three_way` reports the original count in `baseline`,
+the final `covered` count and the `total` sampled triples. The coverage
+item `three-way:triples` lists case IDs that together witness the result.
+A row counts only when every input belongs to its sampled domain.
+A declared business error on a sampled input still counts as an input
+combination. Missing fields and nulls have separate test cases.
+
+Each parameter contributes at most four representative values. With six
+parameters this gives at most 1,280 triples across 20 column groups.
+If a parameter has no valid representative, the command exits with code
+2 before creating output files.
 
 ## Spec format
 
@@ -159,11 +195,11 @@ the calls and compare them with `cases.json`. This checks that a nullable
 middle argument can be explicitly null, that later arguments stay in
 place, and that a missing last argument shortens the call.
 
-Run `cargo run --quiet --example demo_data` to export the three built-in
-plans and their coverage totals as one JSON array. After a change to
-the generator, replace the contents of the `demo-data` script in
-`docs/index.html` with that output. `cargo test --test demo_snapshot`
-checks the embedded cases and totals against a fresh run.
+The offline demo uses two JSON blocks in `docs/index.html`. Refresh
+`demo-data` with the output of `cargo run --quiet --example demo_data`
+and `three-way-data` with `cargo run --quiet --example demo_data -- --three-way`.
+Run `cargo test --test demo_snapshot` to compare both blocks against the
+generator.
 
 ## Sample result
 
@@ -208,7 +244,6 @@ collection, and a greedy pairwise covering array.
 ## Roadmap
 
 - Param against param comparisons in branch conditions.
-- Three way combinations for small param counts.
 - Reading specs from function signatures in Rust, TypeScript, and
   Python source.
 - Shrinking a failing case against a live implementation.

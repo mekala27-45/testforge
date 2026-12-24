@@ -10,6 +10,9 @@ use crate::cond::{evaluate, number_value, sized_value, solve, Cmp, Expr, SolveRe
 use crate::model::{fmt_num, round2, Branch, Param, ParamType, Spec, Value};
 use std::collections::BTreeSet;
 
+mod three_way;
+pub use three_way::ThreeWayCoverage;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expected {
     Returns,
@@ -73,6 +76,7 @@ pub struct Plan {
     pub mutants: Vec<Mutant>,
     pub pairwise_pairs: usize,
     pub pairwise_covered: usize,
+    pub three_way: Option<ThreeWayCoverage>,
 }
 
 impl Plan {
@@ -194,6 +198,16 @@ impl<'a> Builder<'a> {
 }
 
 pub fn generate(spec: &Spec) -> Plan {
+    build(spec, None)
+}
+
+/// Extend the normal plan with three-way interactions for small specs.
+pub fn generate_three_way(spec: &Spec) -> Result<Plan, String> {
+    let domains = three_way::domains(spec)?;
+    Ok(build(spec, Some(&domains)))
+}
+
+fn build(spec: &Spec, domains: Option<&[Vec<Value>]>) -> Plan {
     let mut builder = Builder {
         spec,
         cases: Vec::new(),
@@ -230,6 +244,7 @@ pub fn generate(spec: &Spec) -> Plan {
     }
 
     let (pairs, covered) = pairwise_cases(&mut builder);
+    let three_way = domains.map(|values| three_way::extend(&mut builder, values));
 
     // Assign ids in generation order, then resolve coverage and
     // branch references against the final case list.
@@ -277,6 +292,7 @@ pub fn generate(spec: &Spec) -> Plan {
         mutants,
         pairwise_pairs: pairs,
         pairwise_covered: covered,
+        three_way,
     }
 }
 
