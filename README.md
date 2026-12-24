@@ -95,8 +95,13 @@ cargo run -- eval
 cargo run -- plan --spec examples/apply_discount.json
 cargo run -- plan --spec examples/validate_signup.json --format json
 cargo run -- generate --spec examples/apply_discount.json --out out
-cargo run -- generate --spec examples/validate_signup.json --out out --lang python
+cargo run -- generate --spec examples/validate_signup.json --out signup-out --lang python
 ```
+
+Use a fresh destination for each export. If any selected filename already
+exists, `generate` exits with code 2 before writing the plan. This protects
+hand-edited skeletons and inputs, including files linked under another name.
+An I/O failure during writing can still leave a partial export.
 
 `generate` writes cases.json, coverage.md, coverage.html, and
 skeletons for the chosen language (Rust `#[test]` functions,
@@ -108,6 +113,11 @@ every returning case.
 
 Exit codes: 0 success, 1 evaluation failure, 2 refused spec or bad
 usage.
+
+Each input has a single expected outcome. The first matching entry in
+`errors` takes priority over branch errors and parameter violations.
+A nominal input that triggers an error leaves the happy path uncovered.
+An error declaration without an explicit error string uses its name.
 
 ## Sample result
 

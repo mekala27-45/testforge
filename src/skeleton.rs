@@ -24,6 +24,24 @@ pub fn slug(text: &str) -> String {
     out.trim_matches('_').to_string()
 }
 
+// Keep untrusted descriptions within a single line comment, including
+// Unicode line separators which also terminate JavaScript comments.
+fn comment(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\u{2028}' | '\u{2029}' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect()
+}
+
+fn quoted(text: &str) -> String {
+    let mut literal = String::new();
+    crate::json::write_json_string(&mut literal, text);
+    literal.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029")
+}
+
 fn rust_value(value: &Value) -> String {
     match value {
         Value::Null | Value::Missing => "None".to_string(),
@@ -51,11 +69,7 @@ fn ts_value(value: &Value) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Int(i) => i.to_string(),
         Value::Float(f) => crate::json::format_float(*f),
-        Value::Str(s) => {
-            let mut out = String::new();
-            crate::json::write_json_string(&mut out, s);
-            out
-        }
+        Value::Str(s) => quoted(s),
         Value::Arr(items) => {
             let inner: Vec<String> = items.iter().map(ts_value).collect();
             format!("[{}]", inner.join(", "))
@@ -69,11 +83,7 @@ fn py_value(value: &Value) -> String {
         Value::Bool(b) => if *b { "True" } else { "False" }.to_string(),
         Value::Int(i) => i.to_string(),
         Value::Float(f) => crate::json::format_float(*f),
-        Value::Str(s) => {
-            let mut out = String::new();
-            crate::json::write_json_string(&mut out, s);
-            out
-        }
+        Value::Str(s) => quoted(s),
         Value::Arr(items) => {
             let inner: Vec<String> = items.iter().map(py_value).collect();
             format!("[{}]", inner.join(", "))
@@ -101,8 +111,8 @@ pub fn rust_skeleton(spec: &Spec, plan: &Plan) -> String {
             "// {} [{}] {}\n// {}\n#[test]\nfn {}_{}() {{\n",
             case.id,
             case.category,
-            case.name,
-            case.rationale,
+            comment(&case.name),
+            comment(&case.rationale),
             slug(&case.name),
             case.id.replace('-', "_")
         ));
@@ -112,21 +122,21 @@ pub fn rust_skeleton(spec: &Spec, plan: &Plan) -> String {
                     "    let result = {}({});\n    // TODO assert the exact {} value.\n    let _ = result;\n",
                     spec.function,
                     call_args(case, rust_value),
-                    spec.returns
+                    comment(&spec.returns)
                 ));
                 for invariant in &spec.invariants {
                     out.push_str(&format!(
                         "    // invariant: {}\n",
-                        invariant
+                        comment(invariant)
                     ));
                 }
             }
             Expected::Error(error) => {
                 out.push_str(&format!(
-                    "    let result = std::panic::catch_unwind(|| {}({}));\n    assert!(result.is_err(), \"expected error: {}\");\n",
+                    "    let result = std::panic::catch_unwind(|| {}({}));\n    assert!(result.is_err(), \"expected error: {{}}\", {:?});\n",
                     spec.function,
                     call_args(case, rust_value),
-                    error.replace('"', "'")
+                    error
                 ));
             }
         }
@@ -147,11 +157,11 @@ pub fn typescript_skeleton(spec: &Spec, plan: &Plan) -> String {
     ));
     for case in &plan.cases {
         out.push_str(&format!(
-            "  // {} [{}] {}\n  it(\"{}\", () => {{\n",
+            "  // {} [{}] {}\n  it({}, () => {{\n",
             case.id,
             case.category,
-            case.rationale,
-            case.name.replace('"', "'")
+            comment(&case.rationale),
+            quoted(&case.name)
         ));
         match &case.expected {
             Expected::Returns => {
@@ -159,21 +169,19 @@ pub fn typescript_skeleton(spec: &Spec, plan: &Plan) -> String {
                     "    const result = {}({});\n    // TODO assert the exact {} value.\n    assert.ok(result !== undefined);\n",
                     spec.function,
                     call_args(case, ts_value),
-                    spec.returns
+                    comment(&spec.returns)
                 ));
                 for invariant in &spec.invariants {
-                    out.push_str(&format!("    // invariant: {}\n", invariant));
+                    out.push_str(&format!("    // invariant: {}\n", comment(invariant)));
                 }
             }
             Expected::Error(error) => {
                 out.push_str(&format!(
-                    "    assert.throws(() => {}({}), /{}/);\n",
+                    "    assert.throws(() => {}({}), (error: unknown) => error instanceof Error && (error.name === {} || error.message.includes({})));\n",
                     spec.function,
                     call_args(case, ts_value),
-                    error
-                        .chars()
-                        .filter(|c| c.is_ascii_alphanumeric() || *c == ' ')
-                        .collect::<String>()
+                    quoted(error),
+                    quoted(error)
                 ));
             }
         }
@@ -209,7 +217,7 @@ pub fn python_skeleton(spec: &Spec, plan: &Plan) -> String {
             "    # {} [{}] {}\n    def test_{}_{}(self):\n",
             case.id,
             case.category,
-            case.rationale,
+            comment(&case.rationale),
             slug(&case.name),
             case.id.replace('-', "_")
         ));
@@ -219,16 +227,16 @@ pub fn python_skeleton(spec: &Spec, plan: &Plan) -> String {
                     "        result = {}({})\n        # TODO assert the exact {} value.\n        self.assertIsNotNone(result)\n",
                     spec.function,
                     call_args(case, py_value),
-                    spec.returns
+                    comment(&spec.returns)
                 ));
                 for invariant in &spec.invariants {
-                    out.push_str(&format!("        # invariant: {}\n", invariant));
+                    out.push_str(&format!("        # invariant: {}\n", comment(invariant)));
                 }
             }
             Expected::Error(error) => {
                 out.push_str(&format!(
                     "        with self.assertRaises(Exception):  # {}\n            {}({})\n",
-                    error,
+                    comment(error),
                     spec.function,
                     call_args(case, py_value)
                 ));
