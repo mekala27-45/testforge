@@ -109,6 +109,16 @@ every returning case.
 Exit codes: 0 success, 1 evaluation failure, 2 refused spec or bad
 usage.
 
+Use a separate directory for generated files. Before writing, the CLI
+checks each selected destination. It refuses a path that points to the
+input spec, a symbolic link, a file with multiple hard links, a reserved
+device name, or a directory. Unknown options, repeated flags and missing
+values also exit with code 2.
+
+All files are staged before the first replacement. Each rename is
+atomic on its own. A late filesystem error can leave a mix of old and
+new reports, so check the exit code before using the output.
+
 ## Sample result
 
 The built in discount spec produces 49 cases covering 51 of 51
