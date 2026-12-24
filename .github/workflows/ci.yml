@@ -33,6 +33,14 @@ jobs:
           node --check "$RUNNER_TEMP/discount.mjs"
           cargo run --quiet --example demo_data > "$RUNNER_TEMP/plans.json"
           python3 -m json.tool "$RUNNER_TEMP/plans.json" > /dev/null
+      - name: Replay Python and TypeScript calls against the exported plan
+        run: |
+          out="$RUNNER_TEMP/choose"
+          cargo run --quiet -- generate --spec tests/fixtures/choose.json --out "$out"
+          cat tests/fixtures/choose.py "$out/test_choose.py" > "$out/replay.py"
+          python3 "$out/replay.py"
+          cat tests/fixtures/choose.mjs "$out/choose.test.ts" > "$out/replay.mts"
+          node --test "$out/replay.mts"
 
   windows:
     runs-on: windows-latest

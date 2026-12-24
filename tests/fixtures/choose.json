@@ -1,0 +1,8 @@
+{
+    "function": "choose",
+    "params": [
+        {"name":"a", "type":"bool"},
+        {"name":"b", "type":"bool", "nullable":true},
+        {"name":"c", "type":"bool"}
+    ]
+}
