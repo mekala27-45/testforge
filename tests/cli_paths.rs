@@ -117,14 +117,14 @@ fn refuse_reserved_filenames_only_when_selected() {
 }
 
 #[test]
-fn ordinary_outputs_can_be_refreshed() {
-    let f = Fixture::new("refresh");
+fn a_retry_never_replaces_an_edited_skeleton() {
+    let f = Fixture::new("retry");
     f.run(&["plan", "--format", "json", "--spec", "spec.json"], 0);
     let args = ["generate", "--spec", "spec.json", "--out", "out"];
     f.run(&args, 0);
-    let previous = f.read("out/cases.json");
-    fs::write(f.0.join("out/cases.json"), "old").unwrap();
-    f.run(&args, 0);
-    assert_eq!(f.read("out/cases.json"), previous);
-    assert_eq!(fs::read_dir(f.0.join("out")).unwrap().count(), 6);
+    fs::write(f.0.join("out/test_apply_discount.py"), "edited").unwrap();
+    fs::remove_file(f.0.join("out/cases.json")).unwrap();
+    f.run(&args, 2);
+    assert_eq!(f.read("out/test_apply_discount.py"), "edited");
+    assert!(!f.0.join("out/cases.json").exists());
 }

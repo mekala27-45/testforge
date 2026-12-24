@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::Path;
 use std::process::ExitCode;
 use testforge::eval::{eval_passed, run_eval};
 use testforge::generate::generate;
@@ -132,113 +132,6 @@ fn reserved_name(name: &str) -> bool {
         || matches!(stem.as_bytes(), [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9'])
 }
 
-#[cfg(unix)]
-fn linked(file: &File) -> io::Result<bool> {
-    use std::os::unix::fs::MetadataExt;
-    Ok(file.metadata()?.nlink() > 1)
-}
-
-#[cfg(windows)]
-fn linked(file: &File) -> io::Result<bool> {
-    use std::ffi::c_void;
-    use std::os::windows::io::{AsRawHandle, RawHandle};
-
-    // FILE_STANDARD_INFO from winbase.h. Canonical paths alone cannot
-    // distinguish independent files from two hard links to the same file.
-    #[repr(C)]
-    #[derive(Default)]
-    struct StandardInfo {
-        allocation_size: i64,
-        end_of_file: i64,
-        links: u32,
-        delete_pending: u8,
-        directory: u8,
-    }
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetFileInformationByHandleEx(handle: RawHandle, class: i32, buffer: *mut c_void, size: u32) -> i32;
-    }
-    let mut info = StandardInfo::default();
-    // SAFETY: the borrowed handle remains open and the buffer matches
-    // FileStandardInfo (1) in FILE_INFO_BY_HANDLE_CLASS.
-    let ok = unsafe {
-        GetFileInformationByHandleEx(
-            file.as_raw_handle(), 1, (&mut info as *mut StandardInfo).cast(),
-            std::mem::size_of::<StandardInfo>() as u32,
-        )
-    };
-    if ok == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(info.links > 1)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn linked(_: &File) -> io::Result<bool> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "cannot check file links"))
-}
-
-fn check_target(input: &Path, target: &Path) -> io::Result<()> {
-    let metadata = match target.symlink_metadata() {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        other => other?,
-    };
-    if !metadata.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected a regular output file"));
-    }
-    let resolved = target.canonicalize()?;
-    let aliases_spec = resolved == input
-        || (cfg!(windows) && resolved.as_os_str().eq_ignore_ascii_case(input.as_os_str()));
-    if aliases_spec {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "output would replace the spec"));
-    }
-    // Check write permission without truncating a previous report.
-    let file = File::options().read(true).write(true).open(target)?;
-    if linked(&file)? {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "refusing hard-linked output"));
-    }
-    Ok(())
-}
-
-fn write_outputs(input: &Path, dir: &Path, files: &[(String, String)]) -> io::Result<()> {
-    let spec = input.canonicalize()?;
-    for (name, _) in files {
-        if reserved_name(name) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("reserved output name: {name}")));
-        }
-    }
-    fs::create_dir_all(dir)?;
-    for (name, _) in files {
-        let target = dir.join(name);
-        check_target(&spec, &target).map_err(|e| {
-            io::Error::new(e.kind(), format!("{}: {e}", target.display()))
-        })?;
-    }
-
-    // Stage all bytes before replacing any existing report. Each rename
-    // is atomic on the same filesystem, not a transaction across the set.
-    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let result: io::Result<()> = (|| {
-        for (i, (name, body)) in files.iter().enumerate() {
-            let temp = dir.join(format!(".testforge-{}-{i}.tmp", std::process::id()));
-            let mut file = File::options().create_new(true).write(true).open(&temp)?;
-            staged.push((temp, dir.join(name)));
-            file.write_all(body.as_bytes())?;
-            file.sync_all()?;
-        }
-        for (temp, target) in &staged {
-            fs::rename(temp, target)?;
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        for (temp, _) in staged {
-            let _ = fs::remove_file(temp);
-        }
-    }
-    result
-}
-
 fn generate_command(path: &str, out_dir: &str, lang: &str) -> ExitCode {
     let spec = match load_spec(path) {
         Ok(spec) => spec,
@@ -268,13 +161,46 @@ fn generate_command(path: &str, out_dir: &str, lang: &str) -> ExitCode {
             python_skeleton(&spec, &plan),
         ));
     }
-    let dir = Path::new(out_dir);
-    if let Err(error) = write_outputs(Path::new(path), dir, &files) {
-        eprintln!("cannot write outputs: {error}");
+    for (name, _) in &files {
+        if reserved_name(name) {
+            eprintln!("reserved output name: {name}");
+            return ExitCode::from(2);
+        }
+    }
+    if let Err(error) = std::fs::create_dir_all(out_dir) {
+        eprintln!("cannot create {out_dir}: {error}");
         return ExitCode::from(2);
     }
+    let root = Path::new(out_dir);
+    // Check the whole set first so a collision at the last destination
+    // doesn't leave a partial export. Include dangling symbolic links.
     for (name, _) in &files {
-        println!("wrote {}", dir.join(name).display());
+        let path = root.join(name);
+        match path.symlink_metadata() {
+            Ok(_) => {
+                eprintln!("refusing to overwrite {}", path.display());
+                return ExitCode::from(2);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                eprintln!("cannot check {}: {}", path.display(), e);
+                return ExitCode::from(2);
+            }
+        }
+    }
+    for (name, content) in &files {
+        let path = root.join(name);
+        // Enforce exclusivity again at open time, including after a race.
+        let result = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .and_then(|mut file| file.write_all(content.as_bytes()));
+        if let Err(error) = result {
+            eprintln!("cannot write {}: {}", path.display(), error);
+            return ExitCode::from(2);
+        }
+        println!("wrote {}", path.display());
     }
     for line in summary_lines(&spec, &plan) {
         println!("{}", line);

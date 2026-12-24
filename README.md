@@ -95,8 +95,13 @@ cargo run -- eval
 cargo run -- plan --spec examples/apply_discount.json
 cargo run -- plan --spec examples/validate_signup.json --format json
 cargo run -- generate --spec examples/apply_discount.json --out out
-cargo run -- generate --spec examples/validate_signup.json --out out --lang python
+cargo run -- generate --spec examples/validate_signup.json --out signup-out --lang python
 ```
+
+Use a fresh destination for each export. If any selected filename already
+exists, `generate` exits with code 2 before writing the plan. This protects
+hand-edited skeletons and inputs, including files linked under another name.
+An I/O failure during writing can still leave a partial export.
 
 `generate` writes cases.json, coverage.md, coverage.html, and
 skeletons for the chosen language (Rust `#[test]` functions,
@@ -109,15 +114,15 @@ every returning case.
 Exit codes: 0 success, 1 evaluation failure, 2 refused spec or bad
 usage.
 
-Use a separate directory for generated files. Before writing, the CLI
-checks each selected destination. It refuses a path that points to the
-input spec, a symbolic link, a file with multiple hard links, a reserved
-device name, or a directory. Unknown options, repeated flags and missing
-values also exit with code 2.
+Each input has a single expected outcome. The first matching entry in
+`errors` takes priority over branch errors and parameter violations.
+A nominal input that triggers an error leaves the happy path uncovered.
+An error declaration without an explicit error string uses its name.
 
-All files are staged before the first replacement. Each rename is
-atomic on its own. A late filesystem error can leave a mix of old and
-new reports, so check the exit code before using the output.
+Each option must appear once at most and have a nonempty value.
+For example, a trailing `--lang` exits with code 2. Only omitting the
+option entirely selects all languages. Unknown options, extra positional
+arguments and reserved device filenames are refused before writing.
 
 ## Sample result
 
