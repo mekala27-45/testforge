@@ -5,7 +5,7 @@
 //! kills, dead branch detection, and refusal of broken specs.
 
 use crate::cond::evaluate;
-use crate::generate::{generate, Plan};
+use crate::generate::{generate, Expected, Plan};
 use crate::model::{parse_spec, Spec, Value};
 use crate::report::json_report;
 use crate::sample::{DEAD_BRANCH_SPEC, DISCOUNT_SPEC, SIGNUP_SPEC};
@@ -244,25 +244,44 @@ pub fn run_eval() -> Vec<Gate> {
         "two runs byte identical".to_string(),
     ));
 
-    // Error cases really expect errors, returning cases are valid.
-    let expectations_ok = plan.cases.iter().all(|case| {
-        let violation = discount.params.iter().any(|param| {
-            case.inputs
-                .iter()
-                .find(|(name, _)| name == &param.name)
-                .map(|(_, value)| param.violation(value).is_some())
-                .unwrap_or(false)
+    // Check both sides of the oracle, including in-range inputs that
+    // trigger a declared error and guards that overlap a numeric boundary.
+    let guarded = parse_spec(r#"{
+        "function": "guarded",
+        "params": [{"name":"blocked","type":"bool"}],
+        "errors": [{"name":"denied","when":"blocked == true","error":"Denied"}]
+    }"#).unwrap();
+    let guarded_plan = generate(&guarded);
+    let expectations_ok = [(&discount, &plan), (&signup, &signup_plan), (&guarded, &guarded_plan)]
+        .iter()
+        .all(|(spec, plan)| {
+            plan.cases.iter().enumerate().all(|(i, case)| {
+                if plan.cases[..i].iter().any(|other| other.inputs == case.inputs) {
+                    return false;
+                }
+                if let Some(rule) = spec.errors.iter()
+                    .find(|rule| evaluate(&rule.when, &case.inputs) == Some(true))
+                {
+                    return matches!(&case.expected, Expected::Error(name) if name == rule.error.as_ref().unwrap_or(&rule.name));
+                }
+                if let Some(error) = spec.branches.iter().find_map(|branch| {
+                    branch.error.as_ref().filter(|_| evaluate(&branch.when, &case.inputs) == Some(true))
+                }) {
+                    return matches!(&case.expected, Expected::Error(name) if name == error);
+                }
+                let invalid = spec.params.iter().any(|param| {
+                    case.inputs.iter()
+                        .find(|(name, _)| name == &param.name)
+                        .map(|(_, value)| param.violation(value).is_some())
+                        .unwrap_or(true)
+                });
+                case.expected.is_error() == invalid
+            })
         });
-        if case.expected.is_error() {
-            true
-        } else {
-            !violation
-        }
-    });
     gates.push(gate(
         "expectations consistent",
         expectations_ok,
-        "returning cases satisfy every constraint".to_string(),
+        "each input has one outcome consistent with declared errors and constraints".to_string(),
     ));
 
     gates
