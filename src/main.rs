@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
@@ -24,21 +25,26 @@ fn usage() -> String {
     .join("\n")
 }
 
-fn arg_value(args: &[String], flag: &str) -> Option<String> {
-    args.windows(2)
-        .find(|pair| pair[0] == flag)
-        .map(|pair| pair[1].clone())
+// Consume each option exactly once, before reading a spec or touching outputs.
+fn options<'a>(args: &'a [String], allowed: &[&str]) -> Result<BTreeMap<&'a str, &'a str>, String> {
+    let mut values = BTreeMap::new();
+    for pair in args.chunks(2) {
+        let flag = pair[0].as_str();
+        if !allowed.contains(&flag) {
+            return Err(format!("unexpected argument: {flag}"));
+        }
+        let Some(value) = pair.get(1).filter(|s| !s.trim().is_empty() && !s.starts_with("--")) else {
+            return Err(format!("{flag} requires a value"));
+        };
+        if values.insert(flag, value.as_str()).is_some() {
+            return Err(format!("duplicate option: {flag}"));
+        }
+    }
+    Ok(values)
 }
 
-fn load_spec(args: &[String]) -> Result<testforge::model::Spec, ExitCode> {
-    let path = match arg_value(args, "--spec") {
-        Some(path) => path,
-        None => {
-            eprintln!("missing --spec <file>\n\n{}", usage());
-            return Err(ExitCode::from(2));
-        }
-    };
-    let text = match std::fs::read_to_string(&path) {
+fn load_spec(path: &str) -> Result<testforge::model::Spec, ExitCode> {
+    let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) => {
             eprintln!("cannot read {}: {}", path, error);
@@ -103,47 +109,35 @@ fn eval() -> ExitCode {
     }
 }
 
-fn plan_command(args: &[String]) -> ExitCode {
-    let spec = match load_spec(args) {
+fn plan_command(path: &str, format: &str) -> ExitCode {
+    let spec = match load_spec(path) {
         Ok(spec) => spec,
         Err(code) => return code,
     };
     let plan = generate(&spec);
-    let format = arg_value(args, "--format").unwrap_or_else(|| "markdown".to_string());
-    match format.as_str() {
+    match format {
         "markdown" => print!("{}", markdown_report(&spec, &plan)),
         "html" => print!("{}", html_report(&spec, &plan)),
         "json" => print!("{}", json_report(&spec, &plan)),
-        other => {
-            eprintln!("unknown format {}", other);
-            return ExitCode::from(2);
-        }
+        _ => unreachable!("format checked by run"),
     }
     ExitCode::SUCCESS
 }
 
-fn generate_command(args: &[String]) -> ExitCode {
-    let spec = match load_spec(args) {
+// A generated TypeScript basename can be a Windows device name even
+// though the function itself is a valid identifier, e.g. NUL.test.ts.
+fn reserved_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    matches!(stem.as_str(), "AUX" | "CON" | "NUL" | "PRN")
+        || matches!(stem.as_bytes(), [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9'])
+}
+
+fn generate_command(path: &str, out_dir: &str, lang: &str) -> ExitCode {
+    let spec = match load_spec(path) {
         Ok(spec) => spec,
         Err(code) => return code,
     };
-    let out_dir = match arg_value(args, "--out") {
-        Some(dir) => dir,
-        None => {
-            eprintln!("missing --out <dir>\n\n{}", usage());
-            return ExitCode::from(2);
-        }
-    };
-    let lang = arg_value(args, "--lang").unwrap_or_else(|| "all".to_string());
-    if !["rust", "typescript", "python", "all"].contains(&lang.as_str()) {
-        eprintln!("unknown lang {}", lang);
-        return ExitCode::from(2);
-    }
     let plan = generate(&spec);
-    if let Err(error) = std::fs::create_dir_all(&out_dir) {
-        eprintln!("cannot create {}: {}", out_dir, error);
-        return ExitCode::from(2);
-    }
     let mut files: Vec<(String, String)> = vec![
         ("cases.json".to_string(), json_report(&spec, &plan)),
         ("coverage.md".to_string(), markdown_report(&spec, &plan)),
@@ -167,7 +161,17 @@ fn generate_command(args: &[String]) -> ExitCode {
             python_skeleton(&spec, &plan),
         ));
     }
-    let root = Path::new(&out_dir);
+    for (name, _) in &files {
+        if reserved_name(name) {
+            eprintln!("reserved output name: {name}");
+            return ExitCode::from(2);
+        }
+    }
+    if let Err(error) = std::fs::create_dir_all(out_dir) {
+        eprintln!("cannot create {out_dir}: {error}");
+        return ExitCode::from(2);
+    }
+    let root = Path::new(out_dir);
     // Check the whole set first so a collision at the last destination
     // doesn't leave a partial export. Include dangling symbolic links.
     for (name, _) in &files {
@@ -204,16 +208,40 @@ fn generate_command(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn run(args: &[String]) -> Result<ExitCode, String> {
+    let Some((cmd, rest)) = args.split_first() else {
+        return Err("missing command".into());
+    };
+    match cmd.as_str() {
+        "demo" if rest.is_empty() => Ok(demo()),
+        "eval" if rest.is_empty() => Ok(eval()),
+        "plan" => {
+            let args = options(rest, &["--spec", "--format"])?;
+            let path = args.get("--spec").ok_or("missing --spec <file>")?;
+            let format = args.get("--format").copied().unwrap_or("markdown");
+            if !matches!(format, "markdown" | "html" | "json") {
+                return Err(format!("unknown format {format}"));
+            }
+            Ok(plan_command(path, format))
+        }
+        "generate" => {
+            let args = options(rest, &["--spec", "--out", "--lang"])?;
+            let path = args.get("--spec").ok_or("missing --spec <file>")?;
+            let out = args.get("--out").ok_or("missing --out <dir>")?;
+            let lang = args.get("--lang").copied().unwrap_or("all");
+            if !matches!(lang, "rust" | "typescript" | "python" | "all") {
+                return Err(format!("unknown language {lang}"));
+            }
+            Ok(generate_command(path, out, lang))
+        }
+        _ => Err(format!("invalid command or arguments: {cmd}")),
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(|s| s.as_str()) {
-        Some("demo") => demo(),
-        Some("eval") => eval(),
-        Some("plan") => plan_command(&args),
-        Some("generate") => generate_command(&args),
-        _ => {
-            println!("{}", usage());
-            ExitCode::from(2)
-        }
-    }
+    run(&args).unwrap_or_else(|message| {
+        eprintln!("{message}\n\n{}", usage());
+        ExitCode::from(2)
+    })
 }

@@ -119,6 +119,11 @@ Each input has a single expected outcome. The first matching entry in
 A nominal input that triggers an error leaves the happy path uncovered.
 An error declaration without an explicit error string uses its name.
 
+Each option must appear once at most and have a nonempty value.
+For example, a trailing `--lang` exits with code 2. Only omitting the
+option entirely selects all languages. Unknown options, extra positional
+arguments and reserved device filenames are refused before writing.
+
 ## Sample result
 
 The built in discount spec produces 49 cases covering 51 of 51
