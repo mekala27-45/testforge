@@ -5,10 +5,16 @@ with types and constraints, branches, declared errors, invariants)
 and produces a test plan with concrete inputs: boundary values,
 equivalence classes, null and empty inputs, branch cases solved from
 the conditions themselves, pairwise combinations, a coverage account,
-mutation hints, and runnable skeletons for Rust, TypeScript, and
+mutation hints, and test skeletons for Rust, TypeScript, and
 Python.
 
-Live demo: https://mekala27-45.github.io/testforge/
+[Explore generated test plans](https://mekala27-45.github.io/testforge/)
+
+Select a function, filter its cases or follow a branch to the inputs
+that take or avoid it. Try `clamp_score` to see why one branch has no
+valid input. Download the selected plan as JSON to inspect every case,
+including those hidden by a filter. The demo also works offline by
+opening `docs/index.html`.
 
 ## Why this exists
 
@@ -34,8 +40,8 @@ trusting a case count.
    arrays get empty, minimum length, maximum length, one past
    maximum, whitespace only, pattern breaking, single item, and
    duplicate item cases.
-3. Null and missing for every param, with the expected outcome set
-   from nullability.
+3. Each parameter gets separate null and missing cases. Nullable
+   parameters accept null but still need to be supplied.
 4. Branch solving: conditions like `member == true &&
    items.length >= 10` are parsed, converted to disjunctive normal
    form, and solved into concrete inputs that take the branch and
@@ -140,7 +146,10 @@ Rust functions have fixed arity. Each omission case is an ignored test
 with a reminder to test the request adapter that accepts partial data.
 
 Run `cargo run --quiet --example demo_data` to export the three built-in
-plans and their coverage totals as one JSON array.
+plans and their coverage totals as one JSON array. After a change to
+the generator, replace the contents of the `demo-data` script in
+`docs/index.html` with that output. `cargo test --test demo_snapshot`
+checks the embedded cases and totals against a fresh run.
 
 ## Sample result
 

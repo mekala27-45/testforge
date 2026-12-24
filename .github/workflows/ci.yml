@@ -29,9 +29,6 @@ jobs:
           node --check "$RUNNER_TEMP/discount.mjs"
           cargo run --quiet --example demo_data > "$RUNNER_TEMP/plans.json"
           python3 -m json.tool "$RUNNER_TEMP/plans.json" > /dev/null
-          echo TF_DEMO_BEGIN
-          cat "$RUNNER_TEMP/plans.json"
-          echo TF_DEMO_END
 
   windows:
     runs-on: windows-latest
