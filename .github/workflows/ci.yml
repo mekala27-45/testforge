@@ -24,7 +24,9 @@ jobs:
         run: |
           cargo run --quiet -- generate --spec examples/apply_discount.json --out "$RUNNER_TEMP/testforge"
           python3 -m py_compile "$RUNNER_TEMP/testforge/test_apply_discount.py"
-          node --check "$RUNNER_TEMP/testforge/apply_discount.test.ts"
+          node -e "process.stdout.write(require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync(0, 'utf8')))" \
+            < "$RUNNER_TEMP/testforge/apply_discount.test.ts" > "$RUNNER_TEMP/discount.mjs"
+          node --check "$RUNNER_TEMP/discount.mjs"
           cargo run --quiet --example demo_data > "$RUNNER_TEMP/plans.json"
           python3 -m json.tool "$RUNNER_TEMP/plans.json" > /dev/null
           echo TF_DEMO_BEGIN
